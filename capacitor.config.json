@@ -1,0 +1,8 @@
+{
+  "appId": "tj.mansurair.flightsim",
+  "appName": "Flight Sim TJ",
+  "webDir": "www",
+  "backgroundColor": "#07111f",
+  "ios": { "scrollEnabled": false },
+  "plugins": { "SystemBars": { "hidden": true, "style": "DARK" } }
+}

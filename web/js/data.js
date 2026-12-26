@@ -1,0 +1,116 @@
+/* data.js — airlines, missions, achievements, translations (tj / ru / en) */
+(function (G) {
+  'use strict';
+  const F = G.FST = G.FST || {};
+  // All liveries are original fictional colour schemes, not the real companies' trademarks.
+  const al = (id, name, c1, c2, code) => ({ id, name, c1, c2, code });
+  F.airlines = [
+    al('mansur','Mansur Air','#0f7a5a','#e8b93c','MA'), al('somon','Somon Air','#1457a8','#d9a441','SZ'), al('tajik','Tajik Air','#c8102e','#0a7d3b','7J'),
+    al('uzb','Uzbekistan Airways','#1d6fb8','#2bb673','HY'), al('thy','Turkish Airlines','#b01030','#20242c','TK'), al('uae','Emirates','#a5001e','#b9975b','EK'),
+    al('qtr','Qatar Airways','#5c0a3c','#8a8d8f','QR'), al('cza','China Southern','#0b4ea2','#c8102e','CZ'), al('afl','Aeroflot','#14286e','#e86a10','SU')
+  ];
+  const T = (tj, ru, en) => ({ tj, ru, en });
+  F.missions = [
+    { id:'first', name:T('Аввалин парвоз аз Душанбе','Первый полёт из Душанбе','First flight from Dushanbe'), from:'DYU', to:'DYU', ac:'dhc6', reward:60000, xp:100, desc:T('Бархезед, ба баландии 600 м бароед ва дубора дар DYU нишинед.','Взлетите, наберите 600 м и вернитесь в DYU.','Take off, climb 600 m and land back at DYU.'), climb:600 },
+    { id:'khujand', name:T('Душанбе → Хуҷанд','Душанбе → Худжанд','Dushanbe → Khujand'), from:'DYU', to:'LBD', ac:'b738', reward:250000, xp:250 },
+    { id:'bokhtar', name:T('Душанбе → Бохтар','Душанбе → Бохтар','Dushanbe → Bokhtar'), from:'DYU', to:'KQT', ac:'dhc6', reward:120000, xp:150 },
+    { id:'kulob', name:T('Бохтар → Кӯлоб','Бохтар → Куляб','Bokhtar → Kulob'), from:'KQT', to:'TJU', ac:'dhc6', reward:120000, xp:150 },
+    { id:'norak', name:T('Парвоз болои Норак','Полёт над Нуреком','Flight over Norak'), from:'DYU', to:'DYU', ac:'dhc6', reward:200000, xp:250, way:[{lat:38.388,lon:69.325,r:4000},{lat:38.43,lon:69.47,r:4000}] },
+    { id:'vakhsh', name:T('Парвоз болои Вахш','Полёт над Вахшем','Flight over Vakhsh'), from:'KQT', to:'LZVA', ac:'dhc6', reward:180000, xp:220, way:[{lat:37.7108,lon:68.8311,r:3000}] },
+    { id:'pamir', name:T('Парвози кӯҳӣ дар Помир','Горный полёт на Памире','Pamir mountain flight'), from:'KHG', to:'KHG', ac:'dhc6', reward:600000, xp:600, way:[{lat:37.62,lon:72.0,r:6000}], minAlt:4200 },
+    { id:'intl', name:T('Парвози байналмилалӣ: Тошканд','Международный: Ташкент','International: Tashkent'), from:'LBD', to:'TAS', ac:'b738', reward:500000, xp:500 }
+  ];
+  F.achievements = {
+    takeoff:T('Аввалин парвоз ба ҳаво','Первый взлёт','First take-off'), landing:T('Аввалин фуруд','Первая посадка','First landing'),
+    butter:T('Фуруди нарм (<180 fpm)','Мягкая посадка','Smooth landing (<180 fpm)'), norak:T('Норакро дидед','Увидел Нурек','Saw Norak'),
+    vakhsh:T('Болои Вахш','Над Вахшем','Over Vakhsh'), intl:T('Парвозгари байналмилалӣ','Международник','International pilot'), ten:T('10 парвоз','10 полётов','10 flights')
+  };
+  const S = {
+    fly:T('ПАРВОЗ','ЛЕТЕТЬ','FLY NOW'), map:T('ХАРИТАИ ҶАҲОН','КАРТА МИРА','WORLD MAP'), aircraft:T('ҲАВОПАЙМОҲО','САМОЛЁТЫ','AIRCRAFT'),
+    airlines:T('ШИРКАТҲО','АВИАКОМПАНИИ','AIRLINES'), career:T('КАРЕРА','КАРЬЕРА','CAREER'), multi:T('МУЛТИПЛЕЕР','МУЛЬТИПЛЕЕР','MULTIPLAYER'),
+    airports:T('ФУРУДГОҲҲО','АЭРОПОРТЫ','AIRPORTS'), settings:T('ТАНЗИМОТ','НАСТРОЙКИ','SETTINGS'), back:T('Ба қафо','Назад','Back'),
+    from:T('Аз куҷо','Откуда','From'), to:T('Ба куҷо','Куда','To'), airline:T('Ширкат','Авиакомпания','Airline'), plane:T('Ҳавопаймо','Самолёт','Aircraft'),
+    dist:T('Масофа','Расстояние','Distance'), dur:T('Давомнокӣ','Длительность','Duration'), time:T('Вақти тахминӣ','Время в пути','Est. time'), mode:T('Реҷа','Режим','Mode'),
+    free:T('Парвози озод','Свободный полёт','Free flight'), biz:T('Рейси тиҷоратӣ','Коммерческий рейс','Airline flight'),
+    board:T('Ба саворшавӣ','К посадке','To boarding'), start:T('ОҒОЗИ ПАРВОЗ','НАЧАТЬ ПОЛЁТ','START FLIGHT'), startAir:T('Дар ҳаво оғоз кардан','Начать в воздухе','Start airborne'),
+    showMap:T('Дар харита','На карте','Show on map'), short:T('Роҳи парвоз барои ин ҳавопаймо кӯтоҳ аст','Полоса слишком коротка для этого самолёта','Runway too short for this aircraft'),
+    range:T('Сӯзишворӣ намерасад','Не хватит топлива','Out of range'), noMoney:T('Пул намерасад','Недостаточно денег','Not enough money'),
+    own:T('Моликият','В собственности','Owned'), buy:T('Харидан','Купить','Buy'), sell:T('Фурӯхтан','Продать','Sell'), rent:T('Иҷора (1 рейс)','Аренда (1 рейс)','Rent (1 flight)'), rented:T('Иҷора шуд','Арендован','Rented'), select:T('Интихоб','Выбрать','Select'), selected:T('Интихобшуда','Выбран','Selected'),
+    money:T('Маблағ','Деньги','Money'), level:T('Сатҳ','Уровень','Level'), rep:T('Обрӯ','Репутация','Reputation'),
+    pilots:T('Халабонҳо','Пилоты','Pilots'), crew:T('Стюардҳо','Бортпроводники','Cabin crew'), hire:T('Киро кардан','Нанять','Hire'), fire:T('Ҷавоб додан','Уволить','Dismiss'),
+    name:T('Номи ширкат','Название','Company name'), colors:T('Рангҳо','Цвета','Colours'), logo:T('Логотип','Логотип','Logo'), price:T('Нархи чипта (% аз муқаррарӣ)','Цена билета (% от базовой)','Ticket price (% of base)'),
+    routes:T('Хатсайрҳо','Маршруты','Routes'), addRoute:T('Илова кардани хатсайри интихобшуда','Добавить выбранный маршрут','Add selected route'), runDay:T('Як рӯзи корӣ (ҷадвал)','Отработать день','Run one day of schedule'),
+    upgrade:T('Такмили терминал','Расширить терминал','Upgrade terminal'),
+    mission:T('Миссия','Миссия','Mission'), accept:T('Қабул','Принять','Accept'), done:T('Иҷро шуд','Выполнено','Done'), achievements:T('Дастовардҳо','Достижения','Achievements'), history:T('Таърихи парвозҳо','История полётов','Flight log'),
+    search:T('Ҷустуҷӯ: Вахш, Норак…','Поиск: Вахш, Нурек…','Search: Vakhsh, Norak…'), setDep:T('Аз ин ҷо','Отсюда','Depart here'), setArr:T('Ба ин ҷо','Сюда','Fly here'), addLZ:T('Минтақаи фуруди хаёлӣ созед','Создать вымышленную площадку','Create fictional LZ'), lzMode:T('Ба харита ламс кунед','Коснитесь карты','Tap the map'),
+    fiction:T('ХАЁЛӢ','ВЫМЫШЛ.','FICTIONAL'), real:T('Воқеӣ','Реальный','Real'), field:T('Аэродром (ҳолати кориаш тасдиқ нашудааст)','Аэродром (статус не подтверждён)','Airfield (status unverified)'), intlAp:T('Байналмилалӣ','Международный','International'),
+    checkin:T('Бақайдгирӣ','Регистрация','Check-in'), baggage:T('Бор','Багаж','Baggage'), boarding:T('Саворшавӣ','Посадка','Boarding'), seat:T('Ҷои худро интихоб кунед (барои намои салон)','Выберите место (вид из салона)','Pick your seat (cabin view)'), skip:T('Гузаштан','Пропустить','Skip'), pax:T('Мусофирон','Пассажиры','Passengers'),
+    pause:T('Таваққуф','Пауза','Paused'), resume:T('Идома','Продолжить','Resume'), restart:T('Аз нав','Заново','Restart'), quit:T('Ба меню','В меню','Main menu'),
+    quality:T('Сифати графика','Качество графики','Graphics quality'), lang:T('Забон','Язык','Language'), sound:T('Садо','Звук','Sound'), weather:T('Обу ҳаво','Погода','Weather'), tod:T('Вақти рӯз','Время суток','Time of day'), season:T('Фасл','Сезон','Season'),
+    clear:T('Соф','Ясно','Clear'), cloudy:T('Абрнок','Облачно','Cloudy'), rain:T('Борон','Дождь','Rain'), snow:T('Барф','Снег','Snow'), fog:T('Туман','Туман','Fog'), storm:T('Раъду барқ','Гроза','Storm'), summer:T('Тобистон','Лето','Summer'), winter:T('Зимистон','Зима','Winter'),
+    invert:T('Асои идора: поён = боло (мисли ҳавопаймо)','Джойстик: на себя = вверх','Stick: pull down to climb'), reset:T('Тоза кардани пешрафт','Сбросить прогресс','Reset progress'), confirm:T('Боз ламс кунед барои тасдиқ','Нажмите ещё раз','Tap again to confirm'),
+    online:T('Онлайн','Онлайн','Online'), offline:T('ОФЛАЙН','ОФЛАЙН','OFFLINE'), connect:T('Пайваст шудан','Подключиться','Connect'), disconnect:T('Ҷудо шудан','Отключиться','Disconnect'), server:T('Суроғаи сервер','Адрес сервера','Server address'), pname:T('Номи бозингар','Имя игрока','Player name'), room:T('Ҳуҷра (рейси муштарак)','Комната (общий рейс)','Room (shared flight)'), friends:T('Дӯстон','Друзья','Friends'), addFriend:T('Ба дӯстон','В друзья','Add friend'), join:T('Ба назди ӯ','Лететь к нему','Join'), send:T('Фиристодан','Отправить','Send'),
+    offlineNote:T('Сервер дастрас нест. Бозӣ дар реҷаи офлайн аст. Барои мултиплеер: node server/server.js','Сервер недоступен. Офлайн-режим. Для мультиплеера: node server/server.js','Server unavailable. Offline mode. For multiplayer run: node server/server.js'),
+    rotate:T('Телефонро уфуқӣ гардонед','Поверните телефон горизонтально','Rotate your phone to landscape'), loading:T('Релеф бор мешавад…','Загрузка рельефа…','Loading terrain…'),
+    realDem:T('Релефи воқеӣ (DEM) бор шуд','Загружен реальный рельеф (DEM)','Real elevation data (DEM) loaded'), synthDem:T('Релеф тақрибӣ аст (DEM дастрас нест)','Рельеф приблизительный (DEM недоступен)','Approximate relief (DEM unavailable)'),
+    stall:T('СТОЛЛ!','СВАЛИВАНИЕ!','STALL!'), overspeed:T('СУРЪАТ АЗ ҲАД!','ПРЕВЫШЕНИЕ СКОРОСТИ!','OVERSPEED!'), pullup:T('БОЛО КАШЕД!','ТЯНИ ВВЕРХ!','PULL UP!'), gearW:T('ШАССИ!','ШАССИ!','GEAR!'), lowFuel:T('СӮЗИШВОРӢ КАМ!','МАЛО ТОПЛИВА!','LOW FUEL!'),
+    gear:T('Шасси','Шасси','Gear'), flaps:T('Флап','Закрылки','Flaps'), ap:T('Автопилот','Автопилот','Autopilot'), lights:T('Чароғҳо','Огни','Lights'), brake:T('Тормоз','Тормоз','Brake'), spoil:T('Спойлер','Спойлер','Spoiler'), camera:T('Камера','Камера','Camera'), info:T('Маълумот','Инфо','Info'), doors:T('Дарҳо','Двери','Doors'), refuel:T('Сӯзишворӣ','Заправка','Refuel'), rate:T('Суръати вақт','Ускорение','Time rate'), skipCruise:T('Ба наздики мақсад','К месту назначения','Skip to approach'),
+    crash:T('ҲАВОПАЙМО ШИКАСТ','КРУШЕНИЕ','CRASHED'), water:T('Ба об афтод','Упал в воду','Hit water'), gearC:T('Бе шасси','Без шасси','Gear not down'), hard:T('Зарбаи сахт','Жёсткий удар','Impact too hard'), bankC:T('Крен зиёд буд','Большой крен','Too much bank'), nose:T('Бинӣ поён буд','Нос вниз','Nose-first'), terrain:T('Бархӯрд ба релеф','Столкновение с рельефом','Terrain impact'),
+    result:T('Натиҷаи парвоз','Итоги полёта','Flight report'), landingRate:T('Суръати фуруд','Скорость касания','Touchdown rate'), income:T('Даромад','Доход','Revenue'), fuelCost:T('Сӯзишворӣ','Топливо','Fuel'), salary:T('Маош','Зарплаты','Salaries'), fees:T('Ҳаққи фурудгоҳ','Сборы','Airport fees'), profit:T('Фоида','Прибыль','Profit'), satisf:T('Қаноатмандии мусофирон','Довольство пассажиров','Passenger satisfaction'), endFlight:T('Анҷоми парвоз','Завершить рейс','End flight'),
+    help:T('Бархестан: тормози истро раҳо кунед → газ 100% → дар VR асоро ба худ кашед → шасси ва флапро бардоред.','Взлёт: снять стояночный тормоз → газ 100% → на VR взять ручку на себя → убрать шасси и закрылки.','Take-off: release the parking brake → throttle 100% → at VR pull the stick back → gear and flaps up.'),
+    /* Phase 2: controls, ground handling, cockpit, warnings */
+    ground:T('Замин','Земля','Ground'), gate:T('Гейт','Гейт','Gate'),
+    apprArmed:T('APPR омода: NAV то нуқтаи оғози фуруд мебарад','APPR взведён: NAV выведет в точку начала захода','APPR armed: NAV flies to the initial approach fix'),
+    gateHelp:T('Шумо дар гейти {g}. Дарҳоро пӯшед ва трапро дур кунед → муҳаррик → «Пушбэк» → то хати парвоз такси кунед.','Вы у гейта {g}. Уберите трап, закройте двери → запустите двигатели → «Буксировка» → рулите на полосу.','You are at gate {g}. Remove the bridge, close doors → start engines → Pushback → taxi to the runway.'),
+    fixed:T('шассии доимӣ','неубирающееся','fixed gear'), onGround:T('дар замин','на земле','on the ground'), parkMoving:T('Тормози ист ҳангоми ҳаракат!','Стояночный тормоз на ходу!','Parking brake while moving!'),
+    panelLight:T('Равшании асбобҳо','Подсветка приборов','Panel light'), engStarting:T('Муҳаррикҳо ба кор медароянд…','Запуск двигателей…','Starting engines…'), engAir:T('Дар ҳаво муҳаррикро хомӯш кардан мумкин нест','В воздухе выключить нельзя','Cannot shut down in flight'),
+    engStart:T('Муҳаррикро равшан кардан','Запустить двигатели','Start engines'), engStop:T('Муҳаррикро хомӯш кардан','Выключить двигатели','Stop engines'),
+    stopFirst:T('аввал истед','сначала остановитесь','stop first'), needStand:T('Аввал дар ҷои истгоҳ (гейт) истед','Сначала встаньте на стоянку у гейта','Park on a stand at a gate first'), closeDoors:T('Дарҳоро пӯшед','Закройте двери','Close the doors'), clearServices:T('Аввал техникаи заминиро дур кунед','Сначала уберите наземную технику','Remove the ground equipment first'),
+    pushback:T('Пушбэк','Буксировка','Pushback'), pushbackGo:T('Пушбэк оғоз шуд','Буксировка началась','Pushback started'), pushbackDone:T('Пушбэк тамом. Тормозро раҳо кунед ва такси кунед.','Буксировка окончена. Снимите тормоз и рулите.','Pushback complete. Release the brake and taxi.'),
+    boarded:T('Саворшавӣ тамом. Дарҳоро пӯшед.','Посадка завершена. Закройте двери.','Boarding complete. Close the doors.'), vrRotate:T('бинӣ боло','поднимайте нос','rotate'),
+    doorsOpen:T('Дарҳо кушода','Двери открыты','Doors open'), doorsClosed:T('Дарҳо пӯшида','Двери закрыты','Doors closed'),
+    wiper:T('Тозакунаки шиша','Дворники','Wipers'), belts:T('Камарбандҳо','Ремни','Seat belts'), panel2d:T('Асбобҳои калон','Крупные приборы','Large instruments'), parkBrake:T('Тормози ист','Стояночный тормоз','Parking brake'), chime:T('Занги салон','Сигнал в салон','Cabin chime'),
+    sv_bridge:T('Трапи телескопӣ','Телетрап','Jet bridge'), sv_stairs:T('Зинапоя','Трап','Stairs'), sv_bus:T('Автобус','Автобус','Bus'), sv_fuel:T('Сӯзишворӣ','Топливозаправщик','Fuel truck'), sv_baggage:T('Бағоҷ','Багаж','Baggage'),
+    ph_parked:T('ДАР ИСТГОҲ','СТОЯНКА','PARKED'), ph_pushback:T('ПУШБЭК','БУКСИРОВКА','PUSHBACK'), ph_taxi:T('ТАКСИ','РУЛЕНИЕ','TAXI'), ph_takeoff:T('БАРХЕСТАН','ВЗЛЁТ','TAKE-OFF'), ph_flight:T('ПАРВОЗ','ПОЛЁТ','CRUISE'), ph_landing:T('ФУРУД','ЗАХОД','LANDING'),
+    cam_chase:T('Аз паси ҳавопаймо','Следом','Chase'), cam_cockpit:T('Кабина','Кабина','Flight deck'), cam_captain:T('Капитан','Капитан','Captain'), cam_fo:T('Халабони дуюм','Второй пилот','First officer'), cam_cabin:T('Салон','Салон','Cabin'), cam_wing:T('Бол','Крыло','Wing'),
+    cam_engine:T('Муҳаррик','Двигатель','Engine'), cam_tail:T('Дум','Хвост','Tail'), cam_orbit:T('Давр задан','Облёт','Orbit'), cam_landing:T('Фуруд','Посадочная','Landing'), cam_cinema:T('Синамоӣ','Кино','Cinematic'), cam_tower:T('Бурҷ','Вышка','Tower'),
+    lt_beacon:T('Маёчок','Маяк','Beacon'), lt_nav:T('Навигатсионӣ','Навигационные','Navigation'), lt_strobe:T('Строб','Стробы','Strobes'), lt_landing:T('Фуруд','Посадочные','Landing'), lt_taxi:T('Такси','Рулёжные','Taxi'), lt_dome:T('Чароғи кабина','Плафон кабины','Dome light'),
+    windshear:T('ТАҒЙИРИ БОД!','СДВИГ ВЕТРА!','WINDSHEAR!'), sink:T('ЗУД ПОЁН МЕРАВЕД!','БОЛЬШАЯ ВЕРТИКАЛЬНАЯ!','SINK RATE!'), flapSpeed:T('СУРЪАТ БАРОИ ФЛАП ЗИЁД!','СКОРОСТЬ ДЛЯ ЗАКРЫЛКОВ!','FLAP SPEED!'), gearSpeed:T('СУРЪАТ БАРОИ ШАССИ ЗИЁД!','СКОРОСТЬ ДЛЯ ШАССИ!','GEAR SPEED!'),
+    flapsW:T('ФЛАП!','ЗАКРЫЛКИ!','FLAPS!'), bankW:T('КРЕН ЗИЁД!','БОЛЬШОЙ КРЕН!','BANK ANGLE!'), parkW:T('ТОРМОЗИ ИСТ!','СТОЯНОЧНЫЙ ТОРМОЗ!','PARKING BRAKE!'), configW:T('ФЛАП БАРОИ БАРХЕСТАН!','КОНФИГУРАЦИЯ ВЗЛЁТА!','TAKE-OFF CONFIG!'),
+    /* landing score */
+    score:T('Баҳои фуруд','Оценка посадки','Landing score'), sPos:T('Нуқтаи расиш','Точка касания','Touchdown point'), sVs:T('Суръати амудӣ','Вертикальная скорость','Vertical speed'), sAlign:T('Самт нисбат ба хат','Соосность с полосой','Alignment'), sWind:T('Боди паҳлуӣ','Боковой ветер','Crosswind handling'), sSmooth:T('Ҳамворӣ','Плавность','Smoothness'),
+    /* settings */
+    auto:T('Тағйирёбанда','Меняющаяся','Changing'), startAt:T('Оғоз аз','Начать с','Start at'), atRunway:T('Хати парвоз','Полоса','Runway'), atGate:T('Гейт (бо хизматрасонии заминӣ)','Гейт (с наземным обслуживанием)','Gate (with ground services)'),
+    sens:T('Ҳассосияти асо','Чувствительность ручки','Stick sensitivity'), rudSens:T('Ҳассосияти руль','Чувствительность руля','Rudder sensitivity'), deadZone:T('Минтақаи бетаъсир','Мёртвая зона','Dead zone'), response:T('Вокуниши асо','Отклик ручки','Stick response'),
+    r_real:T('Воқеӣ','Реалистичный','Realistic'), r_linear:T('Хаттӣ','Линейный','Linear'), r_soft:T('Нарм','Мягкий','Soft'),
+    hudMap:T('Харитаи хурд','Мини-карта','Mini-map'), hudData:T('Маълумоти асосии парвоз','Основные данные полёта','Main flight data'), hudExtra:T('Сӯзишворӣ, бод, ETA','Топливо, ветер, ETA','Fuel, wind, ETA'), hudGuide:T('Роҳнамо (ILS, такси)','Подсказки (ILS, руление)','Guidance (ILS, taxi)'), hudCtx:T('Тугмаҳо мувофиқи вазъият','Кнопки по обстановке','Contextual controls'),
+    on:T('Фаъол','Вкл','On'), off:T('Хомӯш','Выкл','Off'), voice:T('Овози ATC ва эълонҳо','Голос ATC и объявления','ATC and PA voice'), controlsH:T('Идоракунӣ','Управление','Controls'), hudH:T('Экрани парвоз (HUD)','Экран полёта (HUD)','Flight HUD')
+  };
+  /* ATC phrases: {cs} callsign, {rw} runway, {ap} airport */
+  F.atcText = {
+    clr:T('{cs}, {ap}: иҷозати парвоз дода шуд. Хати {rw}.','{cs}, {ap}: маршрут разрешён. Полоса {rw}.','{cs}, {ap}: cleared to destination. Runway {rw}.'),
+    taxi:T('{cs}, то хати {rw} ҳаракат кунед.','{cs}, руление к полосе {rw} разрешаю.','{cs}, taxi to runway {rw}.'),
+    takeoff:T('{cs}, хати {rw}, бархестан иҷозат аст.','{cs}, полоса {rw}, взлёт разрешаю.','{cs}, runway {rw}, cleared for take-off.'),
+    land:T('{cs}, хати {rw}, фуруд иҷозат аст.','{cs}, полоса {rw}, посадку разрешаю.','{cs}, runway {rw}, cleared to land.'),
+    emerg:T('{cs}, ҳолати фавқулодда қабул шуд. Наздиктарин фурудгоҳ: {ap}, хати {rw}. Ҳама хатҳо озоданд.','{cs}, аварию принял. Ближайший аэродром: {ap}, полоса {rw}. Все полосы свободны.','{cs}, mayday acknowledged. Nearest airport: {ap}, runway {rw}. All runways are yours.'),
+    far:T('{cs}, аввал ба фурудгоҳ наздик шавед.','{cs}, сначала приблизьтесь к аэродрому.','{cs}, get closer to the airport first.'),
+    air:T('{cs}, шумо ҳоло дар ҳаво ҳастед.','{cs}, вы уже в воздухе.','{cs}, you are already airborne.'),
+    gnd:T('{cs}, шумо ҳоло дар замин ҳастед.','{cs}, вы ещё на земле.','{cs}, you are still on the ground.'),
+    order:T('{cs}, аввал иҷозати хатсайр гиред.','{cs}, сначала запросите разрешение.','{cs}, request clearance first.'),
+    viol:T('{cs}, шумо бе иҷозат бархестед! Обрӯ −2.','{cs}, взлёт без разрешения! Репутация −2.','{cs}, take-off without clearance! Reputation −2.'),
+    push:T('{cs}, пушбэк ва оғози муҳаррик иҷозат аст. Хати {rw}.','{cs}, буксировку и запуск разрешаю. Полоса {rw}.','{cs}, push and start approved. Runway {rw}.'),
+    gateAssign:T('{cs}, ба гейти {g} ҳаракат кунед.','{cs}, руление к гейту {g}.','{cs}, taxi to gate {g}.'),
+    bClr:T('Хатсайр','Маршрут','Clearance'), bTaxi:T('Такси','Руление','Taxi'), bTo:T('Бархестан','Взлёт','Take-off'), bLand:T('Фуруд','Посадка','Landing'), bEm:T('MAYDAY','MAYDAY','MAYDAY')
+  };
+  F.paText = {
+    board:T('Ассалому алайкум! Хуш омадед ба борти {al}. Парвоз ба {ap}.','Добро пожаловать на борт {al}. Рейс в {ap}.','Welcome aboard {al}. This is our flight to {ap}.'),
+    up:T('Мусофирони муҳтарам, мо ба баландӣ баромадем.','Уважаемые пассажиры, мы набрали высоту.','Ladies and gentlemen, we are climbing out.'),
+    down:T('Ба фуруд омода шавед, камарбандҳоро бандед.','Мы начинаем снижение, пристегните ремни.','We are beginning our approach, fasten seat belts.'),
+    bye:T('Мо ба {ap} расидем. Роҳи сафед!','Мы прибыли в {ap}. Всего доброго!','We have arrived at {ap}. Goodbye!'),
+    belts:T('Лутфан камарбандҳоро бандед.','Пожалуйста, пристегните ремни.','Please fasten your seat belts.'),
+    turb:T('Турбулентият. Дар ҷойҳоятон бошед.','Турбулентность. Оставайтесь на местах.','Turbulence. Please remain seated.')
+  };
+  F.lang = 'tj';
+  F.t = k => (S[k] ? S[k][F.lang] : k);
+  F.L = o => (o ? o[F.lang] || o.en : '');
+})(typeof window !== 'undefined' ? window : globalThis);

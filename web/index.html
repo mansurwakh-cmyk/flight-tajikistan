@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="tg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Flight Simulator Tajikistan</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<canvas id="fx"></canvas>
+
+<div id="fade"></div>
+<div id="hud" class="hidden">
+  <canvas id="mini" width="176" height="176" data-act="map" aria-label="mini map"></canvas>
+  <div id="tl">
+    <button data-pop="camPop" id="bCam" class="ic">🎥<small>CAM</small></button>
+    <button data-act="info" class="ic">ⓘ<small>INFO</small></button>
+    <button data-act="map" class="ic">🗺<small>MAP</small></button>
+  </div>
+  <div id="data">
+    <div id="pfdTop">
+      <div class="tape"><small>IAS kt</small><b id="hSpd">0</b><i id="hVspd"></i></div>
+      <div class="tape"><small>HDG</small><b id="hHdg">000</b><i id="hDist"></i></div>
+      <div class="tape"><small>ALT ft</small><b id="hAlt">0</b><i id="hAgl"></i></div>
+      <div class="tape"><small>V/S fpm</small><b id="hVs">0</b><i id="hMach"></i></div>
+    </div>
+    <div id="chips"><span id="cFuel"></span><span id="cEng"></span><span id="cWind"></span><span id="cTime"></span><span id="cDist"></span><span id="cEta"></span></div>
+  </div>
+  <div class="bar tr">
+    <button data-act="atc" class="ic">📡<small>ATC</small></button>
+    <button data-act="ap" id="bAP" class="ic">AP<small>AUTO</small></button>
+    <button data-act="settings" class="ic">⚙︎<small>SET</small></button>
+    <button data-act="pause" class="ic">❚❚<small>PAUSE</small></button>
+  </div>
+  <div id="phase"></div>
+  <div id="warn"></div>
+  <div id="msg"></div>
+  <div id="guide" class="hidden"><div id="gLoc"><i></i><em></em></div><div id="gGs"><i></i><em></em></div><span id="gTxt"></span></div>
+  <div id="info" class="panel hidden"></div>
+  <div id="atc" class="panel hidden"><div id="atcLog"></div><div class="row" id="atcBtns"></div></div>
+  <div id="camPop" class="panel pop hidden"></div>
+  <div id="lightPop" class="panel pop hidden"></div>
+  <div id="sysPop" class="panel pop hidden"></div>
+  <div id="gnd" class="panel ctx" data-ctx="gnd"><b id="gndTitle"></b><div id="gndBtns"></div></div>
+
+  <div id="joyArea">
+    <div id="joy" class="ctx" data-ctx="joy"><span class="jl t"></span><span class="jl b"></span><div id="knob"></div></div>
+    <div id="rudder" class="ctx" data-ctx="rudder"><div id="rudKnob"></div><span id="rudLabel">RUDDER</span></div>
+  </div>
+
+  <div id="right">
+    <div id="rcol">
+      <button data-act="gear" id="bGear" class="ctx" data-ctx="gear"><span>GEAR</span><span class="lamps"><i></i><i></i><i></i></span></button>
+      <button data-act="park" id="bPark" class="ctx" data-ctx="park">PARK<br>BRAKE</button>
+      <button id="bBrake" class="ctx" data-ctx="brake">BRAKE</button>
+    </div>
+    <div class="lever ctx" id="spdLever" data-ctx="spd"><small>SPD BRK</small><div class="track"><div class="handle"></div></div></div>
+    <div class="lever ctx" id="flapLever" data-ctx="flaps"><small>FLAPS</small><div class="track"><div class="handle"></div></div></div>
+    <div id="thrBox" class="ctx" data-ctx="thr">
+      <button id="thrUp">▲</button>
+      <div id="thr"><div id="thrFill"></div><div id="thrKnob"></div><span id="thrTxt">0%</span></div>
+      <button id="thrDn">▼</button>
+    </div>
+  </div>
+
+  <div id="bottom">
+    <button data-act="gear" id="iGear" class="ind"><small>GEAR</small><span class="lamps"><i></i><i></i><i></i></span></button>
+    <div class="ind" id="iFlaps"><small>FLAPS</small><b id="flapTxt">0°</b></div>
+    <button data-pop="sysPop" id="iEng" class="ind"><small>ENGINES</small><span class="lamps" id="engLamps"></span></button>
+    <button data-pop="lightPop" id="bLights">💡</button>
+    <button data-pop="sysPop" id="bSys">SYS</button>
+    <button data-act="rate" id="bRate">×1</button>
+    <button data-act="skip" id="bSkip">⏭</button>
+  </div>
+
+  <div id="cockpit" class="hidden">
+    <canvas id="pfd" width="400" height="400"></canvas>
+    <canvas id="nd" width="400" height="400"></canvas>
+    <canvas id="eicas" width="400" height="400"></canvas>
+    <canvas id="mcp2" width="1024" height="128"></canvas>
+  </div>
+  <div id="apPanel" class="panel hidden">
+    <div class="mcpRow"><button data-ap="spd-">−</button><span id="aSpd"></span><button data-ap="spd+">+</button></div>
+    <div class="mcpRow"><button data-ap="hdg-">−</button><span id="aHdg"></span><button data-ap="hdg+">+</button></div>
+    <div class="mcpRow"><button data-ap="alt-">−</button><span id="aAlt"></span><button data-ap="alt+">+</button></div>
+    <div class="mcpRow"><button data-ap="hdgm" id="aHdgM">HDG</button><button data-ap="nav" id="aNav">NAV</button><button data-ap="appr" id="aAppr">APPR</button><button data-act="ap" id="aOff">AP OFF</button></div>
+  </div>
+</div>
+
+<div id="screen"></div>
+<div id="mapWrap" class="hidden">
+  <canvas id="mapCanvas"></canvas>
+  <div id="mapTop"><button id="mapClose">✕</button><input id="mapSearch" type="search" autocomplete="off"><button id="mapZin">＋</button><button id="mapZout">－</button><button id="mapTj">🇹🇯</button><button id="mapLz"></button></div>
+  <div id="mapHits"></div>
+  <div id="mapCard" class="hidden"></div>
+</div>
+<div id="toast"></div>
+<div id="loading"><div class="logo">✈︎</div><h1>FLIGHT SIMULATOR<br><em>TAJIKISTAN</em></h1><div class="prog"><i id="progBar"></i></div><p id="loadTxt">…</p></div>
+<div id="rotate"><div>📱↻</div><p id="rotTxt">Телефонро уфуқӣ гардонед<br>Поверните телефон<br>Rotate your phone</p><button id="rotGo">Идома / Продолжить / Continue</button></div>
+<pre id="errors" class="hidden"></pre>
+
+<script>
+window.fstError = function (text) { var b = document.getElementById('errors'); b.classList.remove('hidden'); if (b.textContent.indexOf(text) < 0 && b.textContent.split('\n').length < 9) b.textContent += text + '\n'; };
+window.addEventListener('error', function (e) { window.fstError((e.message || e) + ' @ ' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '')); });
+</script>
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@7.54.3/babylon.js" crossorigin="anonymous"></script>
+<script src="js/geo.js"></script>
+<script src="js/aircraft-data.js"></script>
+<script src="js/data.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/ops.js"></script>
+<script src="js/instruments.js"></script>
+<script src="js/cameras.js"></script>
+<script src="js/terrain.js"></script>
+<script src="js/aircraft3d.js"></script>
+<script src="js/world.js"></script>
+<script src="js/map.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/net.js"></script>
+<script src="js/controls.js"></script>
+<script src="js/cockpit3d.js"></script>
+<script src="js/ground3d.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/flight.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

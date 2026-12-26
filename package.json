@@ -1,0 +1,13 @@
+{
+  "name": "flight-simulator-tajikistan",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": { "web": "node prepare.js" },
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/ios": "^8.0.0",
+    "babylonjs": "7.54.3"
+  },
+  "devDependencies": { "@capacitor/cli": "^8.0.0" }
+}
