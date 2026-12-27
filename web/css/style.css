@@ -186,3 +186,46 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td{padding:3px 4px;bo
 .grade{font-size:34px;font-weight:800;min-width:58px;text-align:center;border:2px solid currentColor;border-radius:12px;padding:0 6px;color:var(--ok)}
 .grade.gC,.grade.gD{color:var(--gold)}.grade.gF{color:var(--bad)}
 .part{margin-top:5px;font-size:12px}.partH{display:flex;gap:6px;justify-content:space-between}.partH small{color:var(--dim);margin-left:auto}.part .prog{height:4px;margin-top:2px}
+/* ---------- version 2.00 ---------- */
+.brand{display:flex;align-items:center;gap:10px}
+.brand canvas{width:62px;height:62px;flex:none;filter:drop-shadow(0 2px 8px rgba(0,0,0,.5))}
+.brand small{display:block;font-size:11px;letter-spacing:4px;font-weight:400;color:#eaf2ff}
+.brand b{display:block;font-size:23px;letter-spacing:5px;line-height:1.1;background:linear-gradient(180deg,#fff0b8,#e4ae2c 60%,#c48f1c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand span{display:block;font-size:9px;letter-spacing:2px;color:var(--dim)}
+.brand.big{flex-direction:column;gap:4px;text-align:center}
+.brand.big canvas{width:128px;height:128px}
+.brand.big small{font-size:13px;letter-spacing:7px}
+.brand.big b{font-size:32px;letter-spacing:8px}
+.about p{margin-top:8px}
+#screen.home{display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(90deg,rgba(4,10,22,.88) 0,rgba(4,10,22,.6) 34%,rgba(4,10,22,0) 62%)}
+#screen.home .menu{grid-template-columns:repeat(2,minmax(128px,184px));gap:5px;margin-top:4px}
+#screen.home .menu button{min-height:36px;padding:3px 10px;font-size:11.5px;border-left:3px solid var(--gold);line-height:1.15;animation:menuIn .35s both}
+#screen.home .menu button span{font-size:17px;width:22px;text-align:center}
+#screen.home .menu button.gold{border-left-color:#fff6cf}
+#screen.home .menu button:hover{transform:translateX(4px)}
+#screen.home .stats{margin-top:2px;text-shadow:0 1px 3px #000}
+@keyframes menuIn{from{opacity:0;transform:translateX(-24px)}to{opacity:1;transform:none}}
+/* showroom: only the controls take touches, the rest goes to the 3D view */
+#screen.showroom{pointer-events:none;overflow:hidden;padding:0}
+#screen.showroom>*{pointer-events:auto}
+.sr-top{position:absolute;left:calc(8px + var(--sl));right:calc(8px + var(--sr));top:6px;display:flex;gap:10px;align-items:center;white-space:nowrap}
+.sr-top .stats{margin:0 0 0 auto;text-shadow:0 1px 3px #000}
+.sr-list,.sr-info{position:absolute;top:48px;bottom:calc(46px + var(--sb));overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.sr-list{left:calc(8px + var(--sl));width:140px;display:flex;flex-direction:column;gap:3px}
+.sr-list small{color:var(--gold);font-size:9px;letter-spacing:2px;margin-top:3px;text-shadow:0 1px 3px #000}
+.sr-list button{min-height:30px;flex:none;padding:3px 8px;font-size:11.5px;text-align:left}
+.sr-info{right:calc(8px + var(--sr));width:236px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.sr-info table{font-size:11.5px;margin:4px 0}.sr-info td{padding:2px}
+.sr-info h2{font-size:14px}
+.sr-info button{font-size:11px;padding:4px 8px;min-height:32px}
+.sr-info label{font-size:10px;color:var(--dim)}.sr-info>div{margin-bottom:5px}
+.sr-views{position:absolute;left:calc(8px + var(--sl));right:calc(8px + var(--sr));bottom:calc(6px + var(--sb));display:flex;gap:4px;justify-content:safe center;overflow-x:auto;touch-action:pan-x}
+.sr-views button{flex:none;font-size:11px;min-height:32px;padding:3px 9px}
+.sr-exit{display:none}
+#screen.showroom.previewing>*{display:none}
+#screen.showroom.previewing>.sr-exit{display:block;position:absolute;right:calc(10px + var(--sr));top:8px}
+.tag{white-space:normal}
+.swatch{display:flex;gap:4px;margin:4px 0}.swatch i{width:34px;height:8px;border-radius:4px;display:block}
+.fleetRow{display:flex;gap:6px;align-items:center;margin:4px 0;font-size:11.5px}.fleetRow>div:first-child{flex:1;min-width:0}
+button.small{font-size:11px;padding:3px 7px;min-height:30px}
+@media (max-width:760px){.sr-list{width:120px}.sr-info{width:206px}}

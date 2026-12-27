@@ -345,80 +345,7 @@
       g.fillStyle = '#ffffff'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 64, 35); t.update();
       const m = new BABYLON.StandardMaterial(key, scene); m.emissiveTexture = t; m.disableLighting = true; return (mats[key] = m);
     }
-    function buildAirport(a) {
-      const root = new BABYLON.TransformNode('ap_' + a.id, scene), cos = Math.cos(a.lat * D);
-      const inner = new BABYLON.TransformNode('api', scene); inner.parent = root; inner.rotation.y = a.hdg * D; inner.position.y = a.elev;
-      const full = a.type === 'real' || a.type === 'intl', L = a.len, W = a.width;
-      const flat = (name, w, d, x, z, y, material) => { const m = BABYLON.MeshBuilder.CreateGround(name, { width: w, height: d }, scene); m.parent = inner; m.position.set(x, y, z); m.material = material; m.receiveShadows = true; return m; };
-      const rwm = new BABYLON.StandardMaterial('rwm' + a.id, scene); rwm.diffuseTexture = runwayTexture(a, a.hdg); rwm.specularColor = C(0, 0, 0); rwm.backFaceCulling = false; rwm.zOffset = -4;
-      flat('rwy', W, L, 0, 0, 0.25, rwm);
-      const asphalt = M('asphalt', 0.27, 0.28, 0.3, { zOffset: -3 }), yellow = emissive('yellowP', 0.85, 0.7, 0.1), concrete = M('concrete', 0.56, 0.56, 0.55, { zOffset: -2 });
-      const hangM = M('hangar', 0.55, 0.62, 0.7), white = M('tWhite', 0.9, 0.9, 0.88), red = M('tRed', 0.78, 0.15, 0.12), glass = M('tGlass', 0.15, 0.35, 0.5, { emissiveColor: C(0.08, 0.16, 0.24), specularColor: C(0.8, 0.8, 0.8) });
-      const put = (mesh, x, y, z, material) => { mesh.parent = inner; mesh.position.set(x, y, z); mesh.material = material; return mesh; };
-      if (a.type !== 'fiction') {
-        flat('twy', 23, L * 0.8, 142, 0, 0.18, asphalt); flat('tline', 0.6, L * 0.8, 142, 0, 0.3, yellow);
-        for (const z of [-L * 0.4, 0, L * 0.4]) { flat('conn', 142 - W / 2, 23, (142 + W / 2) / 2, z, 0.2, asphalt); flat('cline', 142 - W / 2, 0.6, (142 + W / 2) / 2, z, 0.32, yellow); }
-        flat('apron', 150, full ? 440 : 160, 230, 0, 0.14, concrete);
-        /* terminal with glazed front */
-        const tl = full ? 190 : 45, th = full ? 16 : 7;
-        put(box('term', 36, th, tl), 326, th / 2, 0, white); put(box('glass', 0.6, th * 0.55, tl * 0.96), 307.7, th * 0.45, 0, glass); put(box('lit', 0.8, 1.2, tl * 0.96), 307.6, th * 0.45, 0, glowM); put(box('roofT', 42, 1.2, tl + 6), 326, th + 0.6, 0, hangM);
-        label((a.iata !== '—' ? a.iata + ' · ' : '') + a.name[F.lang], inner, full ? 75 : 40, '#ffd86b', full ? 260 : 160).position.x = 326;
-        /* tower */
-        const tx = 330, tz = (full ? 190 : 80), tH = full ? 38 : 16;
-        put(cone('tower', 9, tH, 10, 6), tx, tH / 2, tz, white); put(cone('cab', 9, 6, 8, 13), tx, tH + 3, tz, glass); put(cone('cabroof', 14, 1.5, 8, 9), tx, tH + 6.7, tz, red);
-        /* stands, lead-in lines and boarding gates */
-        for (const z of full ? [-140, -50, 50, 140] : [-30, 40]) {
-          flat('lead', 60, 0.6, 232, z, 0.34, yellow); flat('stop', 0.8, 12, 204, z, 0.34, yellow);
-          if (full) { put(box('walk', 23, 2.6, 3), 296, 3.85, z + 24, hangM); put(cone('rotunda', 4.8, 3, 14, 4.8), 284, 3.85, z + 24, white); put(box('stub', 7, 2.4, 2.6), 280, 3.8, z + 24, white); put(box('leg', 1.4, 2.6, 1.4), 284, 1.3, z + 24, concrete); }
-        }
-        /* hangars */
-        for (let i = 0; i < (full ? 3 : 1); i++) {
-          const z = -(full ? 290 : 130) - i * 75;
-          put(box('hangar', 55, 14, 60), 300, 7, z, hangM);
-          const vault = cone('vault', 55, 60, 20, 55); vault.rotation.x = Math.PI / 2; vault.scaling.z = 0.35; put(vault, 300, 14, z, hangM);
-          put(box('hdoor', 0.6, 12, 46), 272.3, 6, z, M('hdoor', 0.25, 0.28, 0.33));
-        }
-        /* fuel farm */
-        for (let i = 0; i < 3; i++) { put(cone('tank', 16, 11, 18, 16), 300, 5.5, (full ? 260 : 110) + i * 22, white); put(cone('band', 16.3, 1.4, 18, 16.3), 300, 9, (full ? 260 : 110) + i * 22, red); }
-        /* ground service vehicles */
-        const veh = (x, z, material, big) => { const n = new BABYLON.TransformNode('veh', scene); n.parent = inner; n.position.set(x, 0, z);
-          const b = box('vb', big ? 7 : 4, big ? 2.4 : 1.6, 2.6); b.parent = n; b.position.y = 1.6; b.material = material; const c = box('vc', 2, 1.8, 2.5); c.parent = n; c.position.set(big ? 4.6 : 2.6, 1.5, 0); c.material = white; return n; };
-        const orange = M('orange', 0.95, 0.5, 0.05), blue = M('vblue', 0.1, 0.3, 0.7);
-        veh(190, 75, orange, true); veh(200, -95, blue, false); if (full) { veh(215, 165, red, true); veh(185, -170, orange, false); }
-        root.tug = veh(175, 0, M('vy', 0.9, 0.75, 0.05), false);
-      } else {
-        label((F.lang === 'en' ? 'FICTIONAL · ' : F.lang === 'ru' ? 'ВЫМЫШЛЕННАЯ · ' : 'ХАЁЛӢ · ') + a.name[F.lang], inner, 45, '#ff9f6b', 260).position.x = 70;
-        put(cone('sock', 0.4, 7, 6, 0.4), 45, 3.5, -L / 2 + 100, M('tWhite', 0.9, 0.9, 0.88)); const s = cone('sockc', 1.6, 4, 8, 0.4); s.rotation.z = Math.PI / 2; put(s, 47, 7, -L / 2 + 100, M('orange', 0.95, 0.5, 0.05));
-      }
-      /* lights */
-      const edge = [], thrG = [], thrR = [], appr = [];
-      for (let z = -L / 2; z <= L / 2 + 1; z += 60) for (const s of [-1, 1]) edge.push({ x: s * (W / 2 + 2), y: 0.6, z });
-      for (let x = -W / 2; x <= W / 2; x += W / 8) { thrG.push({ x, y: 0.6, z: -L / 2 - 2 }); thrR.push({ x, y: 0.6, z: L / 2 + 2 }); }
-      if (full) for (let d = 60; d <= 600; d += 60) for (const x of [-8, 0, 8]) { appr.push({ x, y: 0.8, z: -L / 2 - d }); appr.push({ x, y: 0.8, z: L / 2 + d }); }
-      if (a.type !== 'fiction') {
-        for (let d = 300; d < L - 100; d += 300) { // metres left to the far end
-          const z = -L / 2 + d, x = -(W / 2 + 16);
-          for (const [turn, left, dz] of [[0, L - d, -0.06], [Math.PI, d, 0.06]]) {
-            const p = BABYLON.MeshBuilder.CreatePlane('dsign', { width: 3.6, height: 1.8 }, scene); put(p, x, 1.7, z + dz, signMaterial(String(Math.round(left / 100) * 100))); p.rotation.y = turn; p.isPickable = false;
-          }
-        }
-        const centre = [], blue = [], green = [];
-        if (full) for (let z = -L / 2 + 30; z < L / 2; z += 30) centre.push({ x: 0, y: 0.35, z });
-        for (let z = -L * 0.4; z <= L * 0.4 + 1; z += 60) { blue.push({ x: 155.5, y: 0.5, z }); if (Math.abs(z + L * 0.4) > 20 && Math.abs(z) > 20 && Math.abs(z - L * 0.4) > 20) blue.push({ x: 128.5, y: 0.5, z }); }
-        for (let z = -L * 0.4; z <= L * 0.4; z += 30) green.push({ x: 142, y: 0.4, z });
-        instanced(box('lc', 0.45, 0.25, 0.9), centre, inner, emissive('lc', 0.95, 0.97, 1));
-        instanced(box('lb', 0.6, 0.6, 0.6), blue, inner, emissive('lb', 0.15, 0.35, 1));
-        instanced(box('ltg', 0.4, 0.2, 0.8), green, inner, emissive('ltg', 0.1, 0.9, 0.35));
-      }
-      instanced(box('le', 0.8, 0.8, 0.8), edge, inner, emissive('lw', 1, 0.95, 0.75));
-      instanced(box('lg', 1, 0.8, 0.8), thrG, inner, emissive('lg', 0.1, 1, 0.3));
-      instanced(box('lr', 1, 0.8, 0.8), thrR, inner, emissive('lr', 1, 0.12, 0.08));
-      instanced(box('la', 1, 0.7, 1), appr, inner, emissive('la', 1, 1, 1));
-      /* PAPI: two sets of four lamps, colour follows the viewer's glide angle */
-      const papi = [];
-      for (const dirn of [1, -1]) { const set = []; for (let i = 0; i < 4; i++) { const m = new BABYLON.StandardMaterial('papi', scene); m.disableLighting = true; const l = put(box('papiL', 2.2, 1.2, 1.2), dirn * -(W / 2 + 10 + i * 7), 0.9, dirn * (-L / 2 + 300), m); set.push(l); } papi.push({ set, dirn }); }
-      return { root, lat: a.lat, lon: a.lon, cos, a, papi, tug: root.tug };
-    }
+    const airports = F.airport3d({ scene, world, M, emissive, label, instanced, runwayTexture, signMaterial, glowM });
 
     /* ---------- streaming of nearby objects ---------- */
     const live = new Map();
@@ -427,15 +354,16 @@
       const near = (o, km) => Math.abs(o.lat - lat) < km / 111 && Math.abs(o.lon - lon) < km / 85;
       const far = { low: 14, medium: 20, high: 28, ultra: 40 }[world.quality];
       for (const t of geo.places) if (near(t, far)) want.set('t' + t.id, () => buildTown(t));
-      for (const a of geo.airports) if (near(a, 30)) want.set('a' + a.id, () => buildAirport(a));
+      for (const a of geo.airports) if (near(a, 30)) want.set('a' + a.id, () => airports.build(a));
       F.terrain.vectors().bridges.forEach((b, i) => { if (near(b, 12)) want.set('b' + i, () => buildBridge(b)); });
       if (near({ lat: 38.37, lon: 69.35 }, 60)) want.set('dam', buildDam);
       const vr = { low: 4, medium: 7, high: 10, ultra: 14 }[world.quality];
       F.terrain.vectors().villages.forEach((v, i) => { if (near(v, vr)) want.set('v' + i, () => buildVillage(v)); });
-      for (const [k, o] of live) if (!want.has(k)) { disposeNode(o.root); live.delete(k); }
+      for (const [k, o] of live) if (!want.has(k)) { if (o.dispose) o.dispose(); disposeNode(o.root); live.delete(k); }
       for (const [k, make] of want) if (!live.has(k)) { live.set(k, make()); break; } // one per call keeps frames smooth
     }
-    world.resetObjects = function () { for (const [, o] of live) disposeNode(o.root); live.clear(); };
+    world.resetObjects = function () { for (const [, o] of live) { if (o.dispose) o.dispose(); disposeNode(o.root); } live.clear(); };
+    world.airportObject = id => live.get('a' + id);
     let tick = 0;
     world.update = function (lat, lon, alt, agl, dt, t, wind) {
       const cos = Math.cos(lat * D), place = (node, o) => { node.position.x = (o.lon - lon) * geo.MLON * cos; node.position.z = (o.lat - lat) * geo.MLAT; };
@@ -446,7 +374,7 @@
       world.env.flash = world.env.weather === 'storm' && Math.random() < 0.006 ? 2.2 : world.env.flash * 0.8;
       for (const [, o] of live) {
         place(o.root, o); o.root.scaling.x = cos / o.cos;
-        if (o.tug) o.tug.position.z = Math.sin(t * 0.18) * 190;
+        if (o.animate) o.animate(dt);
         if (o.papi) {
           for (const p of o.papi) {
             const c = geo.rwyCoords(o.a, lat, lon), dist = p.dirn * (-c.along) - o.a.len / 2 + 300;

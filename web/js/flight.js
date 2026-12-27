@@ -65,7 +65,7 @@
     fl.wp = 1;
     fl.info = { startFuel: fuel, took: !!cfg.airborne, landed: null, ended: false, way: 0, maxClimb: 0, startAlt: s.alt, violations: 0, turbSaid: false, upSaid: false, downSaid: false,
       atc: cfg.airborne ? 3 : 0, emergency: false, startElev: a.elev, bags, fuelFrom: fuel, rotateSaid: !!cfg.airborne, lastRa: 1e9, beltsInTurb: true, arrivalGate: null, depEnd: end.hdg };
-    world.snapWeather();
+    world.snapWeather(); world.menuMode = false; world.reserved = gate ? { id: a.id, z: gate.z } : null;
     fl.model = F.build3D(world.scene, spec, cfg.airline);
     shadowed = null; terrain.prime(s.lat, s.lon, s.alt);
     fl.lastStand = null; fl.setCamera('chase', true); world.resetObjects(); fx.reset(); UI.release(); UI.closePops();
@@ -341,7 +341,7 @@
     const exits = [-0.4, 0, 0.4].map(k => k * a.len).filter(z => (z - along) * dir > 250).sort((p, q) => (p - q) * dir);
     const z = exits.length ? exits[0] : dir * 0.4 * a.len;
     fl.route = [[0, along], [0, z], [142, z], [142, gate.z], [gate.x, gate.z]].map(q => { const g = O.toGeo(a, q[0], q[1]); return [g.lat, g.lon]; });
-    fl.wp = 1; fl.info.arrivalGate = gate.label; fl.services = O.createServices();
+    fl.wp = 1; fl.info.arrivalGate = gate.label; fl.services = O.createServices(); world.reserved = { id: a.id, z: gate.z };
     atcLine(F.L(F.atcText.gateAssign).replace('{cs}', callsign()).replace('{g}', gate.label));
   }
   function progress(dt) {
@@ -491,7 +491,7 @@
     for (const [id, p] of F.net.players) {
       if (p.lat == null) continue;
       let r = remote.get(id);
-      if (!r) { r = { model: F.build3D(world.scene, F.getAircraft(p.ac), F.airlines.find(a => a.name === p.airline) || F.airlines[1]), lat: p.lat, lon: p.lon, alt: p.alt }; remote.set(id, r); }
+      if (!r) { r = { model: F.build3D(world.scene, F.getAircraft(p.ac), F.airlines.find(a => a.name === p.airline) || { name: p.airline || 'Pilot', code: String(p.airline || '??').slice(0, 2).toUpperCase(), c1: '#2450a4', c2: '#e8b93c', shape: 'wing' }), lat: p.lat, lon: p.lon, alt: p.alt }; remote.set(id, r); }
       const k = Math.min(1, dt * 6); r.lat += (p.lat - r.lat) * k; r.lon += (p.lon - r.lon) * k; r.alt += (p.alt - r.alt) * k;
       placeModel(r.model, { alt: r.alt, psi: p.psi, theta: p.theta, phi: p.phi }, (r.lon - s.lon) * geo.MLON * cos, (r.lat - s.lat) * geo.MLAT);
       r.model.update({ gearPos: p.gear, flapPos: 0, p: 0, q: 0, rudder: 0, spoiler: 0, engine: 0.5, stick: { x: 0, y: 0 } }, time, true, false, dt);

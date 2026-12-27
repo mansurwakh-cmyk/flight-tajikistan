@@ -11,6 +11,7 @@
     v: 1, money: 12000000, xp: 0, owned: ['dhc6'], rented: [], selected: 'dhc6', airline: 'mansur', rep: 50,
     mansur: { name: 'Mansur Air', c1: '#0f7a5a', c2: '#e8b93c', code: 'MA', shape: 'mountain', price: 100, pilots: 1, crew: 2, routes: [], terminals: {} },
     missions: [], ach: [], history: [], flights: 0, lz: [], friends: [],
+    paint: {}, custom: [], condition: {}, minutes: 0, km: 0,
     settings: { lang: 'tj', quality: 'medium', sound: true, weather: 'clear', hour: 11, season: 'winter', invert: false,
       sens: 1, rudSens: 1, deadZone: 0.05, response: 'real', voice: true, start: 'runway', panel2d: false, hudMap: true, hudData: true, hudExtra: true, hudGuide: true, hudCtx: true },
     mp: { name: '', room: 'tj', url: '' }, plan: { from: 'DYU', to: 'KQT', mode: 'free' }
@@ -23,10 +24,10 @@
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { stored = false; } };
   F.settings = () => save.settings;
 
-  let world, terrain, map, screen = 'home', mapFlight = false, hangarModel = null, spin = 0, lastFlight = null;
+  let world, terrain, map, ui, screen = 'home', mapFlight = false, lastFlight = null;
   const level = () => 1 + Math.floor(Math.sqrt(save.xp / 150));
-  const airlines = () => { const a = F.airlines.map(x => Object.assign({}, x)); Object.assign(a[0], { name: save.mansur.name, c1: save.mansur.c1, c2: save.mansur.c2, code: save.mansur.code, shape: save.mansur.shape }); F.airlines[0] = a[0]; return a; };
-  const curAirline = () => airlines().find(a => a.id === save.airline) || airlines()[0];
+  const airlines = () => ui.airlinesList();
+  const curAirline = () => ui.airlineById(save.airline);
   const airport = id => geo.airports.find(a => a.id === id) || geo.airports[0];
   let toastT = 0;
   function toast(text) { const el = $('toast'); el.textContent = text; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600); }
@@ -47,8 +48,8 @@
 
   function show(name, arg) {
     screen = name;
-    const root = $('screen'); root.textContent = ''; root.className = name === 'home' ? 'home' : 'dim';
-    if (name !== 'aircraft') dropHangar();
+    const root = $('screen'); root.textContent = ''; root.className = name === 'home' ? 'home' : name === 'aircraft' ? 'showroom' : 'dim';
+    if (name !== 'aircraft') ui.closeShowroom();
     $('mapWrap').classList.add('hidden');
     if (name === 'none') return;
     const view = SCREENS[name](arg); root.append(...[].concat(view)); root.scrollTop = 0;
@@ -70,12 +71,6 @@
 
   /* ---------- screens ---------- */
   const SCREENS = {
-    home() {
-      const items = [['✈︎', 'fly', () => show('fly')], ['🌍', 'map', () => openMap(false)], ['🛩', 'aircraft', () => show('aircraft')], ['🏢', 'airlines', () => show('airlines')], ['🎖', 'career', () => show('career')], ['👥', 'multi', () => show('multi')], ['🛬', 'airports', () => show('airports')], ['⚙︎', 'settings', () => show('settings')]];
-      return [h('h1', {}, 'FLIGHT SIMULATOR ', h('em', {}, 'TAJIKISTAN')),
-        h('div', { class: 'menu' }, items.map(([i, k, fn]) => btn([h('span', {}, i), t(k)], fn, k === 'fly' ? 'gold' : ''))),
-        h('div', { class: 'stats' }, t('money') + ': ', h('b', {}, money(save.money)), ' · ' + t('level') + ' ' + level() + ' · ' + F.getAircraft(save.selected).name + (stored ? '' : ' · ⚠︎ no storage'))];
-    },
     fly() {
       const p = plan(), sel = save.plan;
       const aps = geo.airports.map(a => [a.id, (a.type === 'fiction' ? '◇ ' : '') + a.name[F.lang] + (a.iata !== '—' && a.type !== 'fiction' ? ' (' + a.iata + ')' : '')]);
@@ -94,7 +89,7 @@
           p.a.type === 'fiction' || p.b.type === 'fiction' ? h('p', {}, h('span', { class: 'tag fiction' }, t('fiction')), ' ' + (p.a.type === 'fiction' ? p.a : p.b).name[F.lang]) : null,
           p.short ? h('p', { style: 'color:var(--bad)' }, t('short') + ' (' + Math.min(p.a.len, p.b.len) + ' m < ' + p.spec.minRwy + ' m)') : null,
           p.range ? h('p', { style: 'color:var(--bad)' }, t('range')) : null,
-          sel.mode === 'biz' && !usable ? h('div', { class: 'row' }, btn(t('rent') + ' ' + money(p.spec.price * 0.0009), () => rent(p.spec)), btn(t('buy'), () => show('aircraft'))) : null),
+          sel.mode === 'biz' && !usable ? h('div', { class: 'row' }, btn(t('rent') + ' ' + money(p.spec.price * 0.0009), () => rent(p.spec)), btn(t('buy'), () => show('aircraft', { ac: p.spec.id }))) : null),
         h('div', { class: 'row', style: 'margin-top:8px' },
           btn(t('showMap'), () => { openMap(false); map.fit(p.a, p.b); }),
           sel.mode === 'biz' ? btn(t('board'), () => show('boarding', { from: p.a.id, to: p.b.id, ac: p.spec.id }), 'gold', !p.ok || !usable)
@@ -122,53 +117,8 @@
       const step = d => { prog = Math.min(3, prog + d); bars.forEach((x, n) => x.i.style.width = Math.max(0, Math.min(1, prog - n)) * 100 + '%'); if (prog >= 3) { startB.disabled = false; clearInterval(timer); } };
       const timer = setInterval(() => { if (screen !== 'boarding') return clearInterval(timer); step(0.08); }, 200);
       F.audio.chime();
-      return [header(a.id + ' → ' + b.id + ' · Gate ' + (1 + (save.flights % 4))), h('p', {}, t('pax') + ': ' + pax + '/' + spec.seats + ' · ' + t('crew') + ': ' + save.mansur.crew),
+      return [header(a.id + ' → ' + b.id + (F.ops.gateFor(a, spec, save.flights) ? ' · Gate ' + F.ops.gateFor(a, spec, save.flights).label : '')), h('p', {}, t('pax') + ': ' + pax + '/' + spec.seats + ' · ' + t('crew') + ': ' + save.mansur.crew),
         h('div', { class: 'card' }, bars.map(x => x.el)), h('h3', {}, t('seat')), grid, h('div', { class: 'row' }, btn(t('skip'), () => step(3)), startB)];
-    },
-    aircraft() {
-      previewAircraft();
-      const cards = F.aircraft.map(a => {
-        const own = save.owned.includes(a.id), sel = save.selected === a.id;
-        return h('div', { class: 'card' + (sel ? ' sel' : '') }, h('h2', {}, a.name),
-          h('p', {}, `${a.seats} PAX · ${a.len} × ${a.span} m · MTOW ${Math.round(a.mtow / 1000)} t · RWY ≥ ${a.minRwy} m · ${money(a.price)}`),
-          h('div', { class: 'row' },
-            btn(sel ? t('selected') : t('select'), () => { save.selected = a.id; persist(); rerender(); }, sel ? 'on' : ''),
-            own ? btn(t('sell') + ' ' + money(a.price * 0.7), () => { save.owned = save.owned.filter(x => x !== a.id); save.money += a.price * 0.7; persist(); rerender(); })
-              : btn(t('buy'), () => { if (save.money < a.price) return toast(t('noMoney')); save.money -= a.price; save.owned.push(a.id); persist(); rerender(); }),
-            !own ? (save.rented.includes(a.id) ? h('span', { class: 'tag' }, t('rented')) : btn(t('rent') + ' ' + money(a.price * 0.0009), () => rent(a))) : h('span', { class: 'tag real' }, t('own'))));
-      });
-      return [header(t('aircraft')), h('div', { class: 'cards', style: 'max-width:56%' }, cards)];
-    },
-    airlines() {
-      const m = save.mansur, logo = h('canvas', { width: 96, height: 96, style: 'width:64px;height:64px;border-radius:10px' });
-      const redraw = () => F.drawLogo(logo.getContext('2d'), 96, m);
-      const input = (val, key, max) => { const i = h('input', { value: val, maxlength: max, change: () => { m[key] = (key === 'code' ? i.value.toUpperCase() : i.value).trim() || fresh().mansur[key]; persist(); rerender(); } }); return i; };
-      const color = key => { const i = h('input', { type: 'color', value: m[key], change: () => { m[key] = i.value; persist(); redraw(); } }); return i; };
-      const staff = (key, label, cost) => h('div', { class: 'row' }, h('span', {}, label + ': ' + m[key]), btn(t('hire') + ' ' + money(cost), () => { if (save.money < cost) return toast(t('noMoney')); save.money -= cost; m[key]++; persist(); rerender(); }), btn(t('fire'), () => { if (m[key] > 0) m[key]--; persist(); rerender(); }));
-      const price = h('input', { type: 'range', min: 60, max: 180, step: 5, value: m.price, change: () => { m.price = +price.value; persist(); rerender(); } });
-      const p = plan(); setTimeout(redraw, 0);
-      return [header(t('airlines')), h('div', { class: 'cards' },
-        h('div', { class: 'card' }, h('div', { class: 'row' }, logo, h('h2', {}, m.name), h('span', { class: 'tag' }, m.code)),
-          field(t('name'), input(m.name, 'name', 22)), field('IATA-style code', input(m.code, 'code', 2)),
-          field(t('colors'), h('div', { class: 'row' }, color('c1'), color('c2'))),
-          field(t('logo'), h('div', { class: 'row' }, ['mountain', 'sun', 'ring', 'wing'].map(sh => btn(sh, () => { m.shape = sh; persist(); rerender(); }, m.shape === sh ? 'on' : ''))))),
-        h('div', { class: 'card' }, h('p', {}, t('rep') + ': ' + Math.round(save.rep) + '/100'), staff('pilots', t('pilots'), 50000), staff('crew', t('crew'), 20000),
-          field(t('price') + ': ' + m.price + '%', price), h('h3', {}, t('upgrade') + ' · ' + p.b.name[F.lang]),
-          h('div', { class: 'row' }, h('span', {}, 'Lv ' + (m.terminals[p.b.id] || 0) + '/5'), btn(t('upgrade') + ' ' + money(400000), () => { if ((m.terminals[p.b.id] || 0) >= 5) return; if (save.money < 400000) return toast(t('noMoney')); save.money -= 400000; m.terminals[p.b.id] = (m.terminals[p.b.id] || 0) + 1; save.rep = Math.min(100, save.rep + 1); persist(); rerender(); }))),
-        h('div', { class: 'card' }, h('h3', {}, t('routes')),
-          m.routes.map((r, i) => h('div', { class: 'row' }, h('span', {}, r.from + ' → ' + r.to + ' · ' + F.getAircraft(r.ac).name), btn('✕', () => { m.routes.splice(i, 1); persist(); rerender(); }))),
-          h('p', {}, p.a.id + ' → ' + p.b.id + ' · ' + p.spec.name),
-          btn(t('addRoute'), () => { if (!save.owned.includes(p.spec.id)) return toast(t('own') + ' ✗'); if (!p.ok) return toast(p.short ? t('short') : t('range')); if (m.routes.some(r => r.ac === p.spec.id)) return toast(p.spec.name + ' ✗ ×2'); m.routes.push({ from: p.a.id, to: p.b.id, ac: p.spec.id }); persist(); rerender(); }),
-          h('div', { style: 'margin-top:6px' }, btn(t('runDay'), runDay, 'gold', !m.routes.length))))];
-    },
-    career() {
-      return [header(t('career'), h('div', { class: 'stats' }, t('level') + ' ', h('b', {}, level()), ' · XP ' + save.xp + ' / ' + level() * level() * 150)),
-        h('div', { class: 'cards' }, F.missions.map(m => h('div', { class: 'card' + (save.missions.includes(m.id) ? ' sel' : '') }, h('h2', {}, (save.missions.includes(m.id) ? '✓ ' : '') + L(m.name)),
-          h('p', {}, L(m.desc) || (airport(m.from).name[F.lang] + ' → ' + airport(m.to).name[F.lang] + (m.minAlt ? ' · ≥ ' + m.minAlt + ' m' : ''))),
-          h('p', {}, F.getAircraft(m.ac).name + ' · +' + money(m.reward) + ' · +' + m.xp + ' XP'),
-          btn(t('accept'), () => launch({ from: airport(m.from), to: airport(m.to), ac: m.ac, mission: m, pax: Math.round(F.getAircraft(m.ac).seats * 0.5), payload: F.getAircraft(m.ac).seats * 50 }), 'gold')))),
-        h('h3', {}, t('achievements')), h('div', { class: 'row' }, Object.entries(F.achievements).map(([k, v]) => h('span', { class: 'tag' + (save.ach.includes(k) ? ' real' : '') }, (save.ach.includes(k) ? '✓ ' : '○ ') + L(v)))),
-        h('h3', {}, t('history')), h('table', {}, save.history.slice().reverse().map(r => h('tr', {}, h('td', {}, r.from + ' → ' + r.to), h('td', {}, F.getAircraft(r.ac).name), h('td', {}, r.fpm + ' fpm · ' + r.min + ' min'))))];
     },
     multi() {
       const mp = save.mp, net = F.net;
@@ -220,7 +170,8 @@
           field(t('rudSens'), select(String(s.rudSens), [0.6, 0.8, 1, 1.25, 1.5].map(x => [String(x), Math.round(x * 100) + '%']), set('rudSens', Number)))),
         h('h3', {}, t('hudH')),
         h('div', { class: 'form' }, ['hudMap', 'hudData', 'hudExtra', 'hudGuide', 'hudCtx', 'panel2d'].map(k => field(t(k), toggle(k)))),
-        F.flight.active ? null : h('div', { style: 'margin-top:10px' }, reset)];
+        F.flight.active ? null : h('div', { style: 'margin-top:10px' }, reset),
+        h('h3', {}, t('about')), h('div', { class: 'card about' }, F.brand.element(), h('p', {}, t('aboutText')))];
     },
     pause() {
       return [h('h2', {}, t('pause')), h('div', { class: 'menu' }, btn(t('resume'), resume, 'gold'), btn(t('restart'), () => launch(F.flight.cfg)), btn(t('settings'), () => show('settings')), btn(t('multi') + ' · chat', () => { show('multi'); $('screen').prepend(btn(t('resume'), resume, 'gold')); }), btn(t('quit'), quit)), h('p', { class: 'stats' }, t('help'))];
@@ -250,14 +201,14 @@
     const m = save.mansur; let total = 0, flown = 0;
     const wages = m.pilots * 900 + m.crew * 300;
     for (const r of m.routes) {
-      const spec = F.getAircraft(r.ac); if (!save.owned.includes(r.ac) || flown * 2 >= m.pilots * 2) continue;
-      if (m.crew < Math.ceil(spec.seats / 50) ) continue;
+      const spec = F.getAircraft(r.ac), n = r.n || 1; if (!save.owned.includes(r.ac) || flown + n > m.pilots * 2) continue;
+      if (m.crew < Math.ceil(spec.seats / 50) || ui.condition(r.ac) < 30) continue; // no crew, or grounded until serviced
       const a = airport(r.from), b = airport(r.to), km = geo.haversine(a.lat, a.lon, b.lat, b.lon) / 1000;
       const e = flightEconomy(spec, km, Math.round(spec.seats * demand(spec, km, b.id)), F.flight.fuelFor(spec, km), b.id);
-      total += e.revenue - e.fuel - e.fees; flown++;
+      total += (e.revenue - e.fuel - e.fees) * n; flown += n; save.condition[r.ac] = Math.max(0, ui.condition(r.ac) - 4 * n);
     }
     total -= wages; save.money += total; if (flown) save.rep = Math.min(100, save.rep + 0.3 * flown); persist(); rerender();
-    toast(`${t('routes')}: ${flown}/${m.routes.length} · ${t('profit')}: ${money(total)}`);
+    toast(`${t('flightsDone')}: ${flown} · ${t('profit')}: ${money(total)}`);
   }
   function addFuel(kg) {
     const fl = F.flight; if (!fl.s || !(kg > 0)) return;
@@ -274,7 +225,9 @@
     const onDest = !!at && at.id === cfg.to.id && !!e.runway, min = Math.round(s.time / 60), km = s.distance / 1000;
     const rows = [[t('landingRate'), e.fpm + ' fpm'], [t('dist'), km.toFixed(0) + ' km'], [t('dur'), min + ' min'], [t('to'), at ? at.name[F.lang] : '—']];
     const score = F.ops.scoreLanding(Object.assign({}, e, { bounces: s.bounces }));
-    save.flights++; save.history.push({ from: cfg.from.id, to: at ? at.id : '—', ac: spec.id, fpm: e.fpm, min, grade: score.grade }); if (save.history.length > 30) save.history.shift();
+    save.flights++; save.minutes += s.time / 60; save.km += km;
+    if (save.owned.includes(spec.id)) save.condition[spec.id] = Math.max(0, ui.condition(spec.id) - 3 - Math.max(0, e.fpm - 250) / 30);
+    save.history.push({ from: cfg.from.id, to: at ? at.id : '—', ac: spec.id, fpm: e.fpm, min, grade: score.grade }); if (save.history.length > 30) save.history.shift();
     if (e.runway) save.xp += Math.round(20 + km * 0.3 + score.score * 0.4);
     if (onDest && at.type === 'intl') achieve('intl'); if (save.flights >= 10) achieve('ten');
     let sat = 90 - Math.max(0, e.fpm - 180) / 8 - Math.max(0, s.maxG - 1.4) * 40 - Math.max(0, s.maxBank - 30) - I.violations * 10 - (onDest ? 0 : 40) + Math.min(10, save.mansur.crew * 2) - Math.max(0, save.mansur.price - 120) / 4;
@@ -298,8 +251,9 @@
 
   /* ---------- flight lifecycle ---------- */
   function launch(cfg) {
-    F.audio.init(); dropHangar();
-    cfg = Object.assign({}, cfg); cfg.airline = curAirline();
+    F.audio.init(); ui.closeShowroom();
+    cfg = Object.assign({}, cfg); cfg.airline = ui.liveryFor(cfg.ac, save.airline);
+    world.setEnvironment(save.settings.weather, save.settings.hour);
     show('none'); F.flight.start(cfg, save.settings);
     const el = document.documentElement; try { if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {}); if (screenOri()) screenOri().lock('landscape').catch(() => {}); } catch (e) { /* not supported on iPhone */ }
   }
@@ -307,13 +261,6 @@
   function pause(which) { if (!F.flight.active) return; F.flight.paused = true; show(which); }
   function resume() { show('none'); F.flight.paused = false; F.flight.sync(); }
   function quit() { F.flight.stop(); world.resetObjects(); show('home'); }
-
-  /* ---------- hangar preview ---------- */
-  function previewAircraft() {
-    if (hangarModel && hangarModel.spec.id === save.selected) return;
-    dropHangar(); hangarModel = F.build3D(world.scene, F.getAircraft(save.selected), curAirline());
-  }
-  function dropHangar() { if (hangarModel) { hangarModel.dispose(); hangarModel = null; } }
 
   /* ---------- map ---------- */
   function openMap(fromFlight) {
@@ -367,7 +314,10 @@
 
   /* ---------- boot ---------- */
   function boot() {
+    ui = F.screens({ h, btn, select, field, header, show, rerender, persist, toast, money, t, L, save: () => save, level, openMap, rent, plan, runDay, launch, airport, stored: () => stored });
+    Object.assign(SCREENS, { home: ui.home, aircraft: ui.aircraft, airlines: ui.airlines, manage: ui.manage, career: ui.career, missions: ui.missions, profile: ui.profile });
     apply();
+    $('loadBrand').textContent = ''; $('loadBrand').append(F.brand.element('big'));
     $('rotGo').onclick = () => $('rotate').classList.add('off');
     const bar = $('progBar'), txt = $('loadTxt'); txt.textContent = t('loading');
     if (!window.BABYLON) { txt.textContent = 'Babylon.js бор нашуд. Интернетро санҷед ва саҳифаро нав кунед. / Не удалось загрузить Babylon.js. / Babylon.js failed to load.'; return; }
@@ -380,6 +330,8 @@
         world = F.createWorld($('view'), save.settings);
         terrain = F.terrain.create(world.scene, { quality: save.settings.quality, season: save.settings.season });
         F.flight.init(world, terrain);
+        F.showroom.init(world.engine, $('view'));
+        F.menuScene.init(world, terrain, save.settings);
         map = F.createMap($('mapCanvas'), {
           onSelect: mapSelect, onAdd: addLZ,
           routes: () => { const out = save.mansur.routes.map(r => ({ a: airport(r.from), b: airport(r.to), saved: true }));
@@ -392,22 +344,13 @@
         let last = performance.now(), loaded = false, idle = 0;
         world.engine.runRenderLoop(() => {
           const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+          let hangar = false;
           try {
           if (F.flight.active) F.flight.frame(dt);
-          else { // menu backdrop: slow orbit above Norak reservoir, or the hangar view
-            idle += dt; const lat = 38.362, lon = 69.318, alt = 1900;
-            terrain.update(lat, lon, alt, loaded ? 7 : 40);
-            world.update(lat, lon, alt, 900, dt, idle, [2, 0]);
-            const cam = world.camera; cam.rotationQuaternion = null; cam.updateUpVectorFromRotation = false; cam.upVector = new BABYLON.Vector3(0, 1, 0); cam.minZ = 1.5; cam.fov = 0.9;
-            if (hangarModel) {
-              spin += dt * 0.35; const sp = hangarModel.spec, d = Math.max(sp.len, sp.span) * 1.75;
-              hangarModel.root.position.set(0, alt, 0); hangarModel.root.rotationQuaternion = BABYLON.Quaternion.RotationYawPitchRoll(spin, 0, 0);
-              hangarModel.update({ gearPos: 1, flapPos: 0, p: 0, q: 0, rudder: 0, spoiler: 0, engine: 0.12, stick: { x: 0, y: 0 } }, idle, true, false, dt);
-              cam.position.set(0, alt + d * 0.3, -d); cam.setTarget(new BABYLON.Vector3(-d * 0.3, alt, 0));
-            } else { const a = idle * 0.04; cam.position.set(Math.sin(a) * 2500, alt, Math.cos(a) * 2500); cam.setTarget(new BABYLON.Vector3(0, 900, 0)); }
-          }
+          else if (loaded && F.showroom.active) { hangar = true; F.showroom.frame(dt); }
+          else F.menuScene.frame(dt, loaded);
           } catch (e) { window.fstError(e.message + ' | ' + String(e.stack || '').split('\n').slice(0, 3).join(' ').replace(/https?:\/\/[^ )]*\//g, '')); } // keep drawing even if one part fails
-          world.scene.render();
+          if (!hangar) world.scene.render();
           if (!loaded) {
             bar.style.width = Math.round((terrain.progress || 0) * 100) + '%';
             if (terrain.ready) { loaded = true; $('loading').classList.add('hidden'); show('home'); toast(t(dem ? 'realDem' : 'synthDem')); }

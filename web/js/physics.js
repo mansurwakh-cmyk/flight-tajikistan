@@ -59,7 +59,9 @@
     if (runwayAt(lat, lon)) return true;
     const a = airportNear(lat, lon); if (!a || a.type === 'fiction') return false;
     const c = F.geo.rwyCoords(a, lat, lon), x = c.across, z = c.along;
-    if (x > 125 && x < 310 && Math.abs(z) < (a.type === 'field' ? 90 : 230)) return true;          // apron
+    const big = a.type !== 'field';
+    if (x > 125 && x < (big ? 358 : 342) && z > (big ? -640 : -100) && z < (big ? 620 : 100)) return true; // apron
+    if (big && x > -143 && x < -117 && Math.abs(z) < a.len * 0.4 + 30) return true;                   // second taxiway
     if (x > 126 && x < 158 && Math.abs(z) < a.len * 0.4 + 30) return true;                          // parallel taxiway
     return x > 0 && x < 150 && [-0.4, 0, 0.4].some(k => Math.abs(z - a.len * k) < 30);               // connectors
   }
@@ -238,8 +240,11 @@
     let CD = sp.cd0 + s.gearPos * 0.018 * (sp.fixedGear ? 0 : 1) + Math.max(flapCd, s.flapPos / 30 * 0.02) + s.spoilerPos * 0.06 + k * CL * CL + Math.abs(beta) * 0.12;
     if (mach > 0.82) CD += 25 * (mach - 0.82) ** 2;
     CD += Math.sin(clamp(alpha, -1.4, 1.4)) ** 2 * (alpha > as ? 1.1 : 0);
+    /* ground effect: within about one wingspan of the ground induced drag falls and lift rises a little */
+    const hOverB = s.onGround ? 0.12 : Math.max(0.12, (s.agl + sp.gearH * 0.5) / sp.span);
+    if (hOverB < 1) { const phi = (16 * hOverB) ** 2 / (1 + (16 * hOverB) ** 2), near = 1 - hOverB; CD -= k * CL * CL * (1 - phi) * near; if (!s.onGround) CL *= 1 + 0.06 * near * near; }
 
-    let T = sp.thrust * s.engine * Math.pow(air / 1.225, 0.7) * (sp.prop ? Math.max(0.15, 1 - V / 150) : 1 - 0.22 * Math.min(1, V / 280));
+    let T = sp.thrust * s.engine * Math.pow(air / 1.225, 0.7) * (sp.prop ? Math.max(0.15, 1 - V / (sp.vprop || 150)) : 1 - 0.22 * Math.min(1, V / 280));
     if (s.alt > sp.ceil) T *= Math.max(0.2, 1 - (s.alt - sp.ceil) / 1500);
     if (s.engState !== 'off') s.fuel = Math.max(0, s.fuel - sp.tsfc * (T + 0.03 * sp.thrust) * dt);
 

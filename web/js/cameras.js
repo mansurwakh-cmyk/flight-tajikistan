@@ -46,7 +46,7 @@
       const E = eyePoint(spec);
       if (cam === 'cabin') {
         const p = env.seat || { x: -1, z: 0 };
-        return { interior: true, pos: add([p.x, -spec.dia / 2 * 0.45 + 1.2, p.z]), lookYaw: v.yaw + (p.x > 0 ? 1.2 : -1.2), lookPitch: v.pitch - 0.02, fov: 1.15 * v.zoom, minZ: 0.1 };
+        return { interior: true, pos: add([p.x, -spec.dia / 2 * 0.45 + 1.2, p.z]), lookYaw: v.yaw + (p.x > 0 ? 0.5 : -0.5), lookPitch: v.pitch - 0.02, fov: 1.15 * v.zoom, minZ: 0.1 };
       }
       const x = cam === 'captain' ? -0.5 : cam === 'fo' ? 0.5 : 0, z = cam === 'cockpit' ? -0.28 : 0;
       return { interior: true, pos: add([E[0] + x, E[1] + (cam === 'cockpit' ? 0.06 : 0), E[2] + z]), lookYaw: v.yaw, lookPitch: v.pitch + (cam === 'cockpit' ? 0.2 : 0.17), fov: 1.08 * v.zoom, minZ: 0.8 };

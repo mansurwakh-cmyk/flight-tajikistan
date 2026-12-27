@@ -13,7 +13,7 @@
       const V = (x, y, z) => new BABYLON.Vector3(x, y, z), C = h => BABYLON.Color3.FromHexString(h);
       const root = new BABYLON.TransformNode('deck', scene); root.parent = parent; root.scaling.setAll(K);
       const mats = [], textures = [], meshes = [];
-      const airbus = spec.id[0] === 'a';
+      const airbus = spec.maker === 'Airbus';
       function mat(hex, opts) {
         const m = new BABYLON.StandardMaterial('deckM', scene); m.diffuseColor = C(hex); m.specularColor = new BABYLON.Color3(0.08, 0.08, 0.09); m.backFaceCulling = false; m.fogEnabled = false;
         m.metadata = { base: C(hex), lamp: !!(opts && opts.lamp) }; mats.push(m); return m;
@@ -194,7 +194,8 @@
           if (key === lightKey) return; lightKey = key;
           const flood = (night ? 0.05 : 0.14) + level * (night ? 0.42 : 0.2) + (domeOn ? 0.35 : 0);
           for (const m of mats) {
-            if (!m.metadata) { m.emissiveColor = night && level === 0 && !domeOn ? new BABYLON.Color3(0.7, 0.7, 0.7) : new BABYLON.Color3(1, 1, 1); continue; }
+            if (!m.metadata) { // screens: the picture itself is the light source
+              m.emissiveColor = new BABYLON.Color3(0, 0, 0); if (m.emissiveTexture) m.emissiveTexture.level = night && level === 0 && !domeOn ? 0.75 : 1; continue; }
             const b = m.metadata.base, k = m.metadata.lamp ? 0.9 : flood, warm = night && !m.metadata.lamp ? 0.86 : 1;
             m.emissiveColor = m === dome && !domeOn ? new BABYLON.Color3(0.08, 0.08, 0.07) : new BABYLON.Color3(b.r * k, b.g * k * (0.5 + 0.5 * warm), b.b * k * warm);
           }

@@ -2,13 +2,6 @@
 (function (G) {
   'use strict';
   const F = G.FST = G.FST || {};
-  // All liveries are original fictional colour schemes, not the real companies' trademarks.
-  const al = (id, name, c1, c2, code) => ({ id, name, c1, c2, code });
-  F.airlines = [
-    al('mansur','Mansur Air','#0f7a5a','#e8b93c','MA'), al('somon','Somon Air','#1457a8','#d9a441','SZ'), al('tajik','Tajik Air','#c8102e','#0a7d3b','7J'),
-    al('uzb','Uzbekistan Airways','#1d6fb8','#2bb673','HY'), al('thy','Turkish Airlines','#b01030','#20242c','TK'), al('uae','Emirates','#a5001e','#b9975b','EK'),
-    al('qtr','Qatar Airways','#5c0a3c','#8a8d8f','QR'), al('cza','China Southern','#0b4ea2','#c8102e','CZ'), al('afl','Aeroflot','#14286e','#e86a10','SU')
-  ];
   const T = (tj, ru, en) => ({ tj, ru, en });
   F.missions = [
     { id:'first', name:T('Аввалин парвоз аз Душанбе','Первый полёт из Душанбе','First flight from Dushanbe'), from:'DYU', to:'DYU', ac:'dhc6', reward:60000, xp:100, desc:T('Бархезед, ба баландии 600 м бароед ва дубора дар DYU нишинед.','Взлетите, наберите 600 м и вернитесь в DYU.','Take off, climb 600 m and land back at DYU.'), climb:600 },
@@ -27,7 +20,7 @@
   };
   const S = {
     fly:T('ПАРВОЗ','ЛЕТЕТЬ','FLY NOW'), map:T('ХАРИТАИ ҶАҲОН','КАРТА МИРА','WORLD MAP'), aircraft:T('ҲАВОПАЙМОҲО','САМОЛЁТЫ','AIRCRAFT'),
-    airlines:T('ШИРКАТҲО','АВИАКОМПАНИИ','AIRLINES'), career:T('КАРЕРА','КАРЬЕРА','CAREER'), multi:T('МУЛТИПЛЕЕР','МУЛЬТИПЛЕЕР','MULTIPLAYER'),
+    airlines:T('ШИРКАТҲО','АВИАКОМПАНИИ','AIRLINES'), career:T('КАРЕРА','КАРЬЕРА','CAREER MODE'), multi:T('МУЛТИПЛЕЕР','МУЛЬТИПЛЕЕР','MULTIPLAYER'),
     airports:T('ФУРУДГОҲҲО','АЭРОПОРТЫ','AIRPORTS'), settings:T('ТАНЗИМОТ','НАСТРОЙКИ','SETTINGS'), back:T('Ба қафо','Назад','Back'),
     from:T('Аз куҷо','Откуда','From'), to:T('Ба куҷо','Куда','To'), airline:T('Ширкат','Авиакомпания','Airline'), plane:T('Ҳавопаймо','Самолёт','Aircraft'),
     dist:T('Масофа','Расстояние','Distance'), dur:T('Давомнокӣ','Длительность','Duration'), time:T('Вақти тахминӣ','Время в пути','Est. time'), mode:T('Реҷа','Режим','Mode'),
@@ -110,6 +103,7 @@
     belts:T('Лутфан камарбандҳоро бандед.','Пожалуйста, пристегните ремни.','Please fasten your seat belts.'),
     turb:T('Турбулентият. Дар ҷойҳоятон бошед.','Турбулентность. Оставайтесь на местах.','Turbulence. Please remain seated.')
   };
+  F.addStrings = o => Object.assign(S, o);
   F.lang = 'tj';
   F.t = k => (S[k] ? S[k][F.lang] : k);
   F.L = o => (o ? o[F.lang] || o.en : '');

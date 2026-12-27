@@ -42,19 +42,19 @@
         const root = node('gndroot'), inner = node('gndinner', root); inner.rotation.y = a.hdg * D;
         const local = node('gndlocal', inner); // airport frame: x right of the runway, z along it
         const L = spec.len, R = spec.dia / 2, prop = !!spec.prop, full = a.type === 'real' || a.type === 'intl';
-        const doorY = Math.max(0.6, spec.gearH - R * 0.45), front = gate.x + (prop ? -0.2 : 0.34) * L, rear = gate.x - 0.28 * L, side = gate.z + R + 0.5;
+        const dx0 = F.ops.layout(a).front - 308, doorY = Math.max(0.6, spec.gearH - R * 0.45), front = gate.x + (prop ? -0.2 : 0.34) * L, rear = gate.x - 0.28 * L, side = gate.z + R + 0.5;
         const o = { root, inner, local, a, gate, spec, key: a.id + gate.n + spec.id, units: {} };
         const orange = M('gorange', 0.95, 0.5, 0.05), white = M('gwhite', 0.9, 0.9, 0.88), blue = M('gblue', 0.12, 0.32, 0.72), yellow = M('gyellow', 0.95, 0.75, 0.05), steel = M('gsteel', 0.6, 0.64, 0.7);
         const vest = M('vest', 0.85, 0.95, 0.1, 0.25);
         /* jet bridge: rotunda by the terminal, telescoping tunnel and cab */
         if (full && !prop) {
-          const rot = [284, gate.z + 24], g = node('jb', local);
+          const rot = [284 + dx0, gate.z + 24], g = node('jb', local);
           cyl(g, 5, 3.4, steel, rot[0], doorY + 1.5, rot[1], 14);
           const tube = box(g, 1, 2.8, 3, white, 0, doorY + 1.45, 0), cab = node('cab', g);
           box(cab, 3.6, 3.2, 3.8, steel, 0, doorY + 1.45, 0); box(cab, 0.2, 2.2, 2.2, M('bellows', 0.08, 0.08, 0.09), -1.9, doorY + 1.3, 0);
           const post = box(g, 0.6, 1, 2.2, steel, 0, 0, 0);
           o.units.bridge = pos => {
-            const ex = lerp(270, front + 1.9, pos), ez = lerp(gate.z + 24, side + 1.6, pos);
+            const ex = lerp(270 + dx0, front + 1.9, pos), ez = lerp(gate.z + 24, side + 1.6, pos);
             const dx = ex - rot[0], dz = ez - rot[1], len = Math.hypot(dx, dz), yaw = Math.atan2(dx, dz) - Math.PI / 2;
             tube.position.x = rot[0] + dx / 2; tube.position.z = rot[1] + dz / 2; tube.scaling.x = len; tube.rotation.y = yaw;
             cab.position.set(ex, 0, ez); cab.rotation.y = yaw + Math.PI;
@@ -88,11 +88,11 @@
             for (let k = 0; k < 4; k++) box(c, 0.85, 0.5 + geo.hash(i, k) * 0.35, 0.65, k % 2 ? blue : M('bag' + (i + k) % 3, 0.25 + 0.2 * ((i + k) % 3), 0.2, 0.2 + 0.1 * (k % 2)), -0.5 + (k % 2) * 0.95, 1.15, -0.4 + (k > 1 ? 0.8 : 0)); }
           const belt = node('belt', local), bx = gate.x + L * 0.2, bz = gate.z - R - 4.2;
           wheels(belt, 2, 1.4, 0.7); box(belt, 3, 0.5, 1.4, yellow, 0, 0.8, 0); const ramp = box(belt, 0.9, 0.18, 6, M('beltm', 0.12, 0.12, 0.14), 0, Math.max(1, spec.gearH - R) * 0.75, 1.6); ramp.rotation.x = -Math.atan2(Math.max(0.2, spec.gearH - R - 0.6), 6);
-          const d1 = route(n, [[262, gate.z - 42], [bx + 6, bz - 10], [bx - 5, bz - 7]]), d2 = pos => { belt.position.set(bx, 0, lerp(bz - 12, bz, pos)); belt.setEnabled(pos > 0.001); };
+          const d1 = route(n, [[262 + dx0, gate.z - 42], [bx + 6, bz - 10], [bx - 5, bz - 7]]), d2 = pos => { belt.position.set(bx, 0, lerp(bz - 12, bz, pos)); belt.setEnabled(pos > 0.001); };
           o.units.baggage = pos => { d1(pos); d2(pos); }; o.units.baggage(0); }
         /* apron bus */
         { const n = node('bus', local); wheels(n, 7.5, 2.4, 1); box(n, 11, 2.3, 2.7, blue, 0, 1.9, 0); box(n, 11.05, 0.9, 2.75, M('gglass', 0.15, 0.3, 0.45, 0.3), 0, 2.4, 0); box(n, 11, 0.25, 2.7, white, 0, 3.2, 0);
-          const drive = route(n, [[282, gate.z + 66], [front + 12, side + 20], [front - 4, side + 11]]);
+          const drive = route(n, [[282 + dx0, gate.z + 66], [front + 12, side + 20], [front - 4, side + 11]]);
           o.units.bus = drive; o.units.bus(0); }
         /* ground crew and marshaller */
         const crew = [];

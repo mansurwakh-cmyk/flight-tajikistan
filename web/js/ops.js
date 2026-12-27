@@ -44,11 +44,18 @@
     const h = a.hdg * D, east = x * Math.cos(h) + z * Math.sin(h), north = -x * Math.sin(h) + z * Math.cos(h);
     return { lat: a.lat + north / F.geo.MLAT, lon: a.lon + east / (F.geo.MLON * Math.cos(a.lat * D)) };
   }
-  const stands = a => a.type === 'fiction' ? [] : a.type === 'field' ? [-30, 40] : [-140, -50, 50, 140];
+  /* apron layout shared by the 3D airport, the ground equipment and the taxi guidance (airport frame, metres):
+     front = the airside face of the terminals; big airports have six gates at terminal A and three at B */
+  function layout(a) {
+    return a.type === 'real' || a.type === 'intl'
+      ? { full: true, front: 356, gates: [-225, -135, -45, 45, 135, 225, 375, 465, 555], zMin: -640, zMax: 620 }
+      : { full: false, front: 340, gates: [-30, 40], zMin: -100, zMax: 100 };
+  }
+  const stands = a => a.type === 'fiction' ? [] : layout(a).gates;
   function gateFor(a, spec, n) {
     const list = stands(a); if (!list.length) return null;
-    const i = Math.abs(n | 0) % list.length;
-    return { n: i + 1, label: 'A' + (i + 1), z: list[i], x: clamp(246 - spec.len / 2, 200, 232) };
+    const i = Math.abs(n | 0) % list.length, front = layout(a).front;
+    return { n: i + 1, label: i < 6 ? 'A' + (i + 1) : 'B' + (i - 5), z: list[i], x: clamp(front - 8 - spec.len / 2, front - 86, front - 16) };
   }
   function parkedPose(a, gate) { const p = toGeo(a, gate.x, gate.z); return { lat: p.lat, lon: p.lon, hdg: (a.hdg + 90) % 360 }; }
 
@@ -104,6 +111,6 @@
   }
   const servicesClear = services => Object.values(services).every(v => v.state === 'idle');
 
-  F.ops = { phaseOf, scoreLanding, toGeo, stands, gateFor, parkedPose, depDir, startPushback, stepPushback, taxiRoute, createServices, request, stepServices, servicesClear, SERVICES };
+  F.ops = { phaseOf, scoreLanding, toGeo, layout, stands, gateFor, parkedPose, depDir, startPushback, stepPushback, taxiRoute, createServices, request, stepServices, servicesClear, SERVICES };
   if (typeof module !== 'undefined') module.exports = F.ops;
 })(typeof window !== 'undefined' ? window : globalThis);

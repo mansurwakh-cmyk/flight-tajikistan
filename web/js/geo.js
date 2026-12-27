@@ -344,7 +344,7 @@
       const a = p.a, n = (lat - a.lat) * MLAT; if (Math.abs(n) > 6000) continue;
       const e = (lon - a.lon) * p.kx; if (Math.abs(e) > 6000) continue;
       const al = Math.abs(e * p.s + n * p.c), ac = Math.abs(e * p.c - n * p.s);
-      const d = Math.max(al - a.len / 2 - 250, ac - 420, 0);
+      const d = Math.max(al - a.len / 2 - 250, ac - 640, 0);
       if (d < 1600) { const t = d / 1600, s = t * t * (3 - 2 * t); h = a.elev * (1 - s) + h * s; }
     }
     return h;

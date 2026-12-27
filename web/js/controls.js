@@ -212,10 +212,12 @@
       const end = h => { const p = geo.offset(a.lat, a.lon, a.hdg + h, a.len / 2); return [p.lat, p.lon]; };
       if (onGround && a.type !== 'fiction') {
         const at = (x, z) => { const p = F.ops.toGeo(a, x, z); return [p.lat, p.lon]; };
-        poly([at(230, -220), at(230, 220)], '#4a5560', 150 * k);
+        const lay = F.ops.layout(a), w = lay.front - 156, big = lay.full;
+        poly([at(156 + w / 2, lay.zMin), at(156 + w / 2, lay.zMax)], '#4a5560', w * k);
         poly([at(142, -a.len * 0.4), at(142, a.len * 0.4)], '#8c8f95', Math.max(2, 23 * k));
         for (const z of [-0.4, 0, 0.4]) poly([at(0, z * a.len), at(142, z * a.len)], '#8c8f95', Math.max(2, 23 * k));
-        poly([at(326, -90), at(326, 90)], '#d8d8d4', 36 * k);
+        poly([at(lay.front + 20, big ? -270 : -25), at(lay.front + 20, big ? 270 : 25)], '#d8d8d4', 40 * k);
+        if (big) poly([at(lay.front + 20, 330), at(lay.front + 20, 610)], '#d8d8d4', 40 * k);
       }
       poly([end(180), end(0)], a === d.dest ? '#ff7ad9' : '#e6edf7', Math.max(3, a.width * k));
     }
