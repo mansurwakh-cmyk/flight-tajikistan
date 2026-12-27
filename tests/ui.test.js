@@ -1,0 +1,229 @@
+/* node tests/ui.test.js — drives the real UI in headless Chrome (3D engine stubbed). Needs Playwright. */
+const { chromium } = require('playwright'), path = require('path'), { spawn } = require('child_process'), fs = require('fs');
+const PORT = 8123, URL_ = 'http://localhost:' + PORT, shots = process.env.SHOTS || path.join(__dirname, 'shots');
+let failed = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) failed++; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  fs.mkdirSync(shots, { recursive: true });
+  const srv = spawn('node', [path.join(__dirname, '../server/server.js')], { env: { ...process.env, PORT } });
+  await sleep(500);
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const errors = [];
+  process.on('exit', () => srv.kill());
+  async function open() {
+    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, deviceScaleFactor: 2 });
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route('**/cdn.jsdelivr.net/**', r => r.fulfill({ path: path.join(__dirname, 'babylon-stub.js'), contentType: 'text/javascript' }));
+    await page.route('**/s3.amazonaws.com/**', r => r.abort());
+    await page.goto(URL_);
+    await page.waitForSelector('.menu', { timeout: 60000 });
+    return page;
+  }
+  const page = await open(), ev = f => page.evaluate(f);
+  const click = async text => page.locator('#screen button', { hasText: text }).first().click();
+  const shot = n => page.screenshot({ path: path.join(shots, n + '.png') });
+  await shot('01-home'); ok(true, 'loads to main menu');
+
+  /* every menu entry opens and returns */
+  for (const name of ['ПАРВОЗ', 'ТОЛОРИ ҲАВОПАЙМОҲО', 'ШИРКАТҲО', 'ФУРУДГОҲҲО', 'КАРЕРА', 'ИДОРАИ ШИРКАТ', 'МУЛТИПЛЕЕР', 'МИССИЯҲО', 'ТАНЗИМОТ', 'ПРОФИЛ']) {
+    await click(name); const n = await page.locator('#screen button').count(); await shot('menu-' + name); ok(n >= 1, 'screen ' + name); await click('Ба қафо');
+  }
+
+  ok(await page.locator('.menu button').count() === 11, 'main menu has 11 entries');
+  ok((await page.locator('#screen .brand').innerText()).includes('2.00'), 'logo block shows version 2.00');
+
+  /* map + search */
+  await click('ХАРИТАИ ҶАҲОН'); await page.click('#mapTj'); await sleep(400); await shot('02-map');
+  for (const q of ['Вахш', 'Норак', 'Nurek', 'Vakhsh']) { await page.fill('#mapSearch', q); const n = await page.locator('#mapHits button').count(); ok(n > 0, `map search "${q}": ${n} hits`); }
+  await page.fill('#mapSearch', 'Вахш (ш'); await page.locator('#mapHits button').first().click(); await sleep(300); await shot('03-map-vakhsh');
+  await page.fill('#mapSearch', 'Норак'); await page.locator('#mapHits button').first().click(); await sleep(300); await shot('04-map-norak');
+  await page.locator('#mapCard button', { hasText: 'Ба ин ҷо' }).click();
+  ok(await ev(() => FST.app.getSave().plan.to === 'LZNO'), 'map → destination Norak (fictional LZ)');
+
+  /* route planner */
+  const sel = page.locator('#screen select'); await sel.nth(0).selectOption('DYU'); await sel.nth(1).selectOption('LBD'); await sel.nth(3).selectOption('a320');
+  const txt = await page.locator('#screen .card').innerText(); ok(/\d+ km/.test(txt), 'route distance/time: ' + txt.replace(/\n/g, ' '));
+  await sel.nth(1).selectOption('KHG'); ok(await page.locator('#screen button', { hasText: 'ОҒОЗИ ПАРВОЗ' }).isDisabled(), 'A320 to Khorog is blocked (runway too short)');
+  await sel.nth(1).selectOption('KQT'); await sel.nth(3).selectOption('dhc6'); await shot('05-route');
+
+  /* ---------- flying with the Phase 2 controls ---------- */
+  const st = () => page.evaluate(() => { const s = FST.flight.s; return { onGround: s.onGround, gs: s.gs, ias: s.ias, thr: s.throttle, park: s.parking, flaps: s.flaps, gear: s.gearDown, phi: s.phi, rudder: s.rudder, eng: s.engState, crashed: s.crashed, phase: FST.flight.phase, cam: FST.flight.cam }; });
+  const visible = sel => page.evaluate(q => { const e = document.querySelector(q); if (!e) return false; const cs = getComputedStyle(e), r = e.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0; }, sel);
+  const box = sel => page.locator(sel).boundingBox();
+  const dragOn = async (sel, fx0, fy0, fx1, fy1, hold) => { const b = await box(sel); await page.mouse.move(b.x + b.width * fx0, b.y + b.height * fy0); await page.mouse.down(); await page.mouse.move(b.x + b.width * fx1, b.y + b.height * fy1, { steps: 5 }); if (hold) await sleep(hold); if (hold !== 0) await page.mouse.up(); };
+
+  await click('ОҒОЗИ ПАРВОЗ'); await sleep(1500); await shot('06-runway');
+  let q = await st(); ok(await ev(() => FST.flight.active && FST.flight.s.onGround), 'flight starts on the runway');
+  ok(q.phase === 'takeoff' && await visible('#thr') && await visible('#bPark') && await visible('#flapLever') && !(await visible('#gnd')), 'take-off controls shown (phase ' + q.phase + ')');
+  await page.click('[data-act=atc]'); for (const n of ['Хатсайр', 'Такси', 'Бархестан']) await page.locator('#atcBtns button').filter({ hasText: n }).click(); await sleep(1200);
+  ok(await ev(() => FST.flight.info.atc === 3), 'ATC clearance → taxi → take-off'); await page.click('[data-act=atc]');
+  if ((await st()).park) await page.click('#bPark'); ok(!(await st()).park, 'parking brake releases');
+  await dragOn('#thr', 0.5, 0.97, 0.5, 0.02); ok((await st()).thr > 0.95, 'throttle lever drag');
+  await page.click('#thrDn'); ok((await st()).thr < 0.97, 'throttle step down'); await page.click('#thrUp');
+  await dragOn('#flapLever .track', 0.5, 0.05, 0.5, 0.36); ok((await st()).flaps === 1, 'flap lever');
+  await dragOn('#rudder', 0.5, 0.5, 0.56, 0.5, 250); ok(true, 'rudder dragged');
+  await ev(() => { FST.flight.rate = 2; });
+  await page.waitForFunction(() => FST.flight.s.ias > FST.physics.vRotate(FST.flight.s), null, { timeout: 90000 });
+  const jb = await box('#joy'), jx = jb.x + jb.width / 2, jy = jb.y + jb.height / 2;
+  await page.mouse.move(jx, jy); await page.mouse.down(); await page.mouse.move(jx, jy + 44, { steps: 4 });
+  await page.waitForFunction(() => !FST.flight.s.onGround, null, { timeout: 30000 }); await page.mouse.up(); ok(true, 'take-off with touch joystick (pull back)');
+  await sleep(2500); await page.click('#bGear'); ok((await st()).gear, 'DHC-6 has fixed gear: stays down'); await sleep(2000);
+  await page.mouse.move(jx, jy); await page.mouse.down(); await page.mouse.move(jx + 45, jy, { steps: 4 }); await sleep(1200); await page.mouse.up(); await sleep(1000);
+  q = await st(); ok(q.phi > 0.08 && !q.crashed, 'joystick right banks right');
+  const rb = await box('#rudder'); await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2); await page.mouse.down(); await page.mouse.move(rb.x + rb.width, rb.y + rb.height / 2, { steps: 3 }); await sleep(500);
+  ok((await st()).rudder > 0.6, 'rudder slider'); await page.mouse.up(); await sleep(700); ok(Math.abs((await st()).rudder) < 0.05, 'rudder returns to centre');
+  await page.click('[data-act=info]'); await shot('07-airborne'); await page.click('[data-act=info]');
+
+  /* cameras */
+  await page.click('#bCam'); const nCam = await page.locator('#camPop button').count(); await shot('08-camera-menu'); ok(nCam === 12, 'camera menu lists ' + nCam + ' views');
+  for (let i = 0; i < nCam; i++) { if (!(await visible('#camPop'))) await page.click('#bCam'); await page.locator('#camPop button').nth(i).click(); await sleep(350); const c = (await st()).cam; if (c !== (await ev(() => FST.cameras.LIST))[i]) ok(false, 'camera ' + i + ' → ' + c); }
+  ok((await st()).cam === 'tower', 'every camera selectable');
+  await page.click('#bCam'); await page.locator('#camPop button').nth(1).click(); await sleep(700); await shot('09-cockpit');
+  ok((await st()).cam === 'cockpit' && await ev(() => document.body.classList.contains('deck') && !!FST.flight.deck()), 'cockpit view builds the flight deck and dims controls');
+  /* view gestures */
+  await page.mouse.move(420, 180); await page.mouse.down(); await page.mouse.move(470, 200, { steps: 4 }); await page.mouse.up();
+  await page.click('#bCam'); await page.locator('#camPop button').nth(0).click(); await sleep(500);
+
+  /* autopilot */
+  await page.click('#bAP'); ok(await ev(() => FST.flight.s.ap.on) && await visible('#apPanel'), 'autopilot engages and shows its panel');
+  await page.click('#aNav'); ok(await ev(() => FST.flight.s.ap.lat === 'NAV'), 'AP NAV mode');
+  const alt0 = await ev(() => FST.flight.s.ap.alt); await page.click('[data-ap="alt+"]'); ok(await ev(() => FST.flight.s.ap.alt) > alt0, 'AP altitude +');
+
+  /* lights, systems, speed brake, time rate */
+  await page.click('#bLights'); const l0 = await ev(() => FST.flight.lights.strobe); await page.locator('#lightPop button').nth(2).click(); ok(await ev(() => FST.flight.lights.strobe) !== l0, 'individual light switch'); await shot('10-lights'); await page.click('#bLights');
+  await page.click('#iEng'); await page.locator('#sysPop button[data-cmd=wiper]').click(); ok(await ev(() => FST.flight.wiper), 'systems menu: wipers');
+  await page.locator('#sysPop button[data-cmd=panel2d]').click(); await page.click('#iEng');
+  await page.click('#bCam'); await page.locator('#camPop button').nth(1).click(); await sleep(600); ok(await visible('#pfd') && await visible('#nd') && await visible('#eicas'), 'large 2D instruments option'); await shot('11-cockpit-2d');
+  const nonBlank = await ev(() => ['pfd', 'nd', 'eicas', 'mcp2'].every(id => { const c = document.getElementById(id), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const set = new Set(); for (let i = 0; i < d.length; i += 4 * 97) set.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); return set.size > 3; }));
+  ok(nonBlank, 'instruments draw live content');
+  await page.click('#iEng'); await page.locator('#sysPop button[data-cmd=panel2d]').click(); await page.click('#iEng');
+  await page.click('#bCam'); await page.locator('#camPop button').nth(0).click(); await sleep(500);
+  const r0 = await ev(() => FST.flight.rate); await page.click('#bRate'); ok(await ev(() => FST.flight.rate) !== r0, 'time rate button');
+  await page.click('#mini'); await sleep(300); await shot('12-inflight-map'); ok(await ev(() => FST.flight.paused), 'mini map opens world map, flight paused'); await page.click('#mapClose');
+  await page.click('[data-act=settings]'); await page.locator('#screen select').nth(2).selectOption('storm'); await page.locator('#screen select').nth(1).selectOption('low'); await shot('13-settings'); await click('Идома'); await sleep(800);
+  ok(await ev(() => !FST.flight.paused), 'change weather/quality mid-flight and resume');
+  /* autopilot the rest and land */
+  await ev(() => { FST.flight.action('ap:appr'); FST.flight.rate = 16; });
+  ok(await ev(() => FST.flight.s.ap.lat === 'NAV' && !!FST.flight.s.ap.appr), 'APPR far from the airport is armed, not flown blindly');
+  await page.waitForSelector('#screen table', { timeout: 240000 }).catch(() => {});
+  const rep = await page.locator('#screen').innerText(); await shot('14-report'); ok(/fpm/.test(rep) && /\/100/.test(rep) && await ev(() => !!FST.flight.info.landed.runway), 'autoland → flight report with landing score: ' + rep.replace(/\s+/g, ' ').slice(0, 160));
+  await click('Анҷоми парвоз'); ok(await ev(() => FST.app.getSave().flights === 1), 'flight saved to history');
+
+  /* ---------- airliner in cruise: gear, speed brake ---------- */
+  await ev(() => { const g = FST.geo.airports; FST.app.launch({ from: g[0], to: g[1], ac: 'a320', airborne: true, pax: 0, payload: 0 }); }); await sleep(1500);
+  await ev(() => { FST.flight.s.airTime = 100; FST.flight.s.alt += 1500; }); await sleep(600);
+  q = await st(); ok(q.phase === 'flight' && await visible('#spdLever') && !(await visible('#bBrake')) && !(await visible('#gnd')), 'cruise controls (phase ' + q.phase + ')');
+  await dragOn('#spdLever .track', 0.5, 0.05, 0.5, 0.95); ok(await ev(() => FST.flight.s.spoiler === 1), 'speed brake lever'); await dragOn('#spdLever .track', 0.5, 0.95, 0.5, 0.02); ok(await ev(() => FST.flight.s.spoiler === 0), 'speed brake retracts');
+  await page.click('#bGear'); ok((await st()).gear, 'gear down'); await page.click('#bGear'); ok(!(await st()).gear, 'gear up');
+  await shot('14b-cruise');
+  await page.click('[data-act=pause]'); await click('Ба меню');
+
+  /* ---------- gate start: ground services, engine start, pushback, taxi ---------- */
+  await click('ПАРВОЗ'); { const sel = page.locator('#screen select'); await sel.nth(0).selectOption('DYU'); await sel.nth(1).selectOption('KQT'); await sel.nth(3).selectOption('a320'); await sel.nth(5).selectOption('clear'); await sel.nth(6).selectOption('gate'); }
+  await click('ОҒОЗИ ПАРВОЗ'); await sleep(1500); q = await st(); await shot('15-gate');
+  ok(q.phase === 'parked' && q.eng === 'off' && await visible('#gnd') && !(await visible('#joy')) && !(await visible('#flapLever')), 'parked at gate: ground panel only (phase ' + q.phase + ', engines ' + q.eng + ')');
+  const cmd = c => page.locator('#gndBtns button[data-cmd="' + c + '"]').click();
+  await cmd('svc:fuel'); await cmd('svc:baggage'); await ev(() => { FST.flight.rate = 16; }); await page.waitForFunction(() => FST.flight.services.fuel.done && FST.flight.services.baggage.done, null, { timeout: 60000 }).catch(() => {}); await shot('16-services');
+  ok(await ev(() => FST.flight.services.fuel.done && FST.flight.services.baggage.done), 'fuel truck and baggage finish their jobs');
+  await ev(() => { FST.flight.rate = 1; });
+  await cmd('pushback'); ok(await ev(() => !FST.flight.s.push), 'pushback refused with bridge attached / doors open');
+  await cmd('svc:bridge'); await cmd('doors'); await ev(() => { FST.flight.rate = 16; }); await page.waitForFunction(() => FST.ops.servicesClear(FST.flight.services), null, { timeout: 40000 }).catch(() => {}); await ev(() => { FST.flight.rate = 1; });
+  ok(await ev(() => FST.ops.servicesClear(FST.flight.services) && !FST.flight.doors), 'bridge removed, doors closed');
+  await cmd('pushback'); ok(await ev(() => !!FST.flight.s.push), 'pushback starts');
+  await cmd('engines'); await ev(() => { FST.flight.rate = 8; });
+  await page.waitForFunction(() => !FST.flight.s.push && FST.flight.s.engState === 'running', null, { timeout: 60000 }); await ev(() => { FST.flight.rate = 1; }); await sleep(600);
+  ok(true, 'pushback completes and engines running');
+  if ((await st()).park) await page.click('#bPark');
+  await page.waitForFunction(() => FST.flight.phase === 'taxi', null, { timeout: 5000 }).catch(() => {}); q = await st();
+  await sleep(700); ok(q.phase === 'taxi' && await visible('#rudder') && await visible('#bBrake') && !(await visible('#joy')), 'taxi controls: tiller, brake, no joystick (phase ' + q.phase + ', rudder ' + await visible('#rudder') + ' brake ' + await visible('#bBrake') + ' joy ' + await visible('#joy') + ')');
+  await dragOn('#thr', 0.5, 0.95, 0.5, 0.72); await sleep(2500); await shot('17-taxi'); ok((await st()).gs > 1, 'aircraft taxis under own power');
+  const bb = await box('#bBrake'); await page.mouse.move(bb.x + 20, bb.y + 20); await dragOn('#thr', 0.5, 0.7, 0.5, 0.99);
+  await page.mouse.move(bb.x + 20, bb.y + 20); await page.mouse.down(); await ev(() => { FST.flight.rate = 4; }); await sleep(3000); ok((await st()).gs < 1.5, 'wheel brakes stop the aircraft'); await page.mouse.up(); await ev(() => { FST.flight.rate = 1; });
+  await page.click('[data-act=pause]'); await click('Ба меню');
+
+  /* HUD visibility options */
+  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(12).selectOption('0'); await page.locator('header button').first().click();
+  ok(await ev(() => FST.app.getSave().settings.hudMap === false), 'HUD mini-map can be switched off');
+  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(12).selectOption('1'); await page.locator('header button').first().click();
+  await click('ПАРВОЗ'); { const sel = page.locator('#screen select'); await sel.nth(5).selectOption('clear'); await sel.nth(6).selectOption('runway'); await sel.nth(3).selectOption('dhc6'); }
+  await page.locator('header button').first().click();
+
+  /* commercial flight with boarding + economy */
+  await click('ПАРВОЗ'); await page.locator('#screen select').nth(4).selectOption('biz'); await click('Ба саворшавӣ'); await click('Гузаштан'); await shot('11-boarding');
+  await click('ОҒОЗИ ПАРВОЗ'); await sleep(500); ok(await ev(() => FST.flight.active && FST.flight.cfg.biz && FST.flight.cfg.pax > 0), 'boarding → commercial flight');
+  await page.click('[data-act=pause]'); await click('Ба меню');
+
+  /* showroom: list, views, buying, repaint */
+  await click('ТОЛОРИ ҲАВОПАЙМОҲО');
+  ok(await page.locator('.sr-list button').count() === 20, 'showroom lists 20 aircraft');
+  await page.locator('.sr-list button', { hasText: '737-800' }).click();
+  for (let i = 0; i < 10; i++) await page.locator('.sr-views button').nth(i).click();
+  ok(await ev(() => FST.showroom.current() === 'cabin'), 'all ten showroom views can be selected');
+  const info = await page.locator('.sr-info').innerText(); ok(/Boeing/.test(info) && /189/.test(info) && /km\/h/.test(info) && /kg/.test(info), 'aircraft data sheet: ' + info.replace(/\s+/g, ' ').slice(0, 150));
+  await page.locator('.sr-info button', { hasText: 'Харидан' }).click();
+  ok(await ev(() => !FST.app.getSave().owned.includes('b738') || FST.app.getSave().money < 12000000), 'buy is refused without funds');
+  await ev(() => { FST.app.getSave().money = 200000000; });
+  await page.locator('.sr-info button', { hasText: 'Харидан' }).click(); ok(await ev(() => FST.app.getSave().owned.includes('b738')), 'buy with in-game money');
+  await page.locator('.sr-info button', { hasText: 'Ранг ва тарҳ' }).click();
+  await page.locator('.sr-info button', { hasText: 'Диагональ' }).count();
+  await page.locator('.sr-info button', { hasText: 'Моил' }).click(); await page.locator('.sr-info button', { hasText: 'Қуллаҳо' }).click();
+  await page.locator('.sr-info input:not([type])').fill('EY-TJK'); await page.locator('.sr-info input:not([type])').blur(); await sleep(150);
+  await shot('18-customize');
+  await page.locator('.sr-info button', { hasText: 'Нигоҳ доштан' }).click();
+  ok(await ev(() => { const p = FST.app.getSave().paint.b738; return p && p.style === 'sweep' && p.tail === 'peaks' && p.reg === 'EY-TJK'; }), 'custom paint, tail and registration saved');
+  await page.locator('.sr-info button', { hasText: 'Намоиш' }).click(); ok(!(await page.locator('.sr-list').isVisible()), 'preview hides the panels'); await page.locator('.sr-exit').click();
+  await click('Ба қафо'); ok(await ev(() => !FST.showroom.active), 'leaving closes the showroom');
+
+  /* airlines: choose and create */
+  await click('ШИРКАТҲО');
+  ok(await page.locator('#screen .card').count() >= 25, 'airline cards with flags and fleets');
+  await page.locator('#screen .card', { hasText: 'Somon Air' }).locator('button', { hasText: 'Интихоб' }).click();
+  ok(await ev(() => FST.app.getSave().airline === 'somon'), 'airline chosen for flights');
+  const form = page.locator('#screen .card').last(); await form.locator('input').first().fill('Pamir Wings'); await form.locator('input').first().blur();
+  await form.locator('button', { hasText: 'Сохтан' }).last().click(); await sleep(150);
+  ok(await ev(() => FST.app.getSave().custom.length === 1 && FST.app.getSave().airline === FST.app.getSave().custom[0].id), 'custom airline created and selected');
+  await click('Ба қафо');
+
+  /* company management */
+  await click('ИДОРАИ ШИРКАТ'); await page.locator('#screen input').first().fill('Mansur Sky'); await page.locator('#screen input').first().blur(); await sleep(200);
+  await click('Илова кардани'); await ev(() => { FST.app.getSave().condition.dhc6 = 50; }); await click('Як рӯзи корӣ'); await shot('12-airline');
+  ok(await ev(() => FST.app.getSave().mansur.name === 'Mansur Sky' && FST.app.getSave().mansur.routes.length === 1), 'airline editor + route + schedule');
+  ok(await ev(() => FST.app.getSave().condition.dhc6 < 50), 'scheduled flights wear the aircraft');
+  await page.locator('.fleetRow button').first().click(); ok(await ev(() => FST.app.getSave().condition.dhc6 === undefined), 'maintenance restores condition'); await click('Ба қафо');
+
+  /* profile and missions */
+  await click('ПРОФИЛ'); await page.locator('#screen input').first().fill('Sino'); await page.locator('#screen input').first().blur();
+  const prof = await page.locator('#screen').innerText(); ok(/Sino|km/.test(prof) && /km/.test(prof), 'profile shows totals'); await shot('19-profile'); await click('Ба қафо');
+  ok(await ev(() => FST.app.getSave().km > 0 && FST.app.getSave().minutes > 0), 'flight hours and distance are recorded');
+  await click('МИССИЯҲО'); await click('Қабул'); await sleep(400); ok(await ev(() => FST.flight.active && FST.flight.cfg.mission.id === 'first'), 'mission starts');
+  await page.click('[data-act=pause]'); await click('Ба меню');
+
+  /* custom LZ */
+  await click('ХАРИТАИ ҶАҲОН'); const before = await ev(() => FST.geo.airports.length);
+  await ev(() => {}); await page.fill('#mapSearch', 'Данғара'); await page.locator('#mapHits button').first().click(); await page.click('#mapLz'); await page.mouse.click(470, 230); await sleep(500);
+  ok(await ev(() => FST.geo.airports.length) === before + 1, 'custom fictional landing zone created'); await page.click('#mapClose');
+
+  /* persistence */
+  await page.reload(); await page.waitForSelector('.menu', { timeout: 60000 });
+  ok(await ev(() => FST.app.getSave().mansur.name === 'Mansur Sky' && FST.app.getSave().lz.length === 1), 'save survives reload');
+
+  /* languages */
+  for (const [l, word] of [['ru', 'ЛЕТЕТЬ'], ['en', 'FLY NOW'], ['tj', 'ПАРВОЗ']]) { await page.locator('.menu button', { hasText: '⚙︎' }).click(); await page.locator('#screen select').first().selectOption(l); await page.locator('header button').first().click(); ok((await page.locator('.menu').innerText()).includes(word), 'language ' + l); }
+
+  /* multiplayer with two real clients */
+  const p2 = await open();
+  for (const [p, n] of [[page, 'Alisher'], [p2, 'Madina']]) { await p.locator('.menu button', { hasText: 'МУЛТИПЛЕЕР' }).click(); await p.locator('#screen input').first().fill(n); await p.locator('#screen input').first().blur(); await p.locator('#screen button', { hasText: 'Пайваст' }).click(); await sleep(600); }
+  ok(await ev(() => FST.net.status === 'online' && [...FST.net.players.values()].some(x => x.name === 'Madina')), 'two clients see each other');
+  await p2.locator('#screen input').last().fill('Салом!'); await p2.locator('#screen button', { hasText: 'Фиристодан' }).click(); await sleep(500);
+  ok(await ev(() => FST.net.chat.some(c => c.text === 'Салом!')), 'chat delivered');
+  await p2.evaluate(() => { const g = FST.geo.airports; FST.app.launch({ from: g[0], to: g[2], ac: 'b738', airborne: true, pax: 0, payload: 0 }); }); await sleep(1200);
+  ok(await ev(() => [...FST.net.players.values()].some(x => x.lat > 30)), 'live aircraft position received');
+  await shot('13-multiplayer');
+  srv.kill(); await sleep(800);
+  ok(await ev(() => FST.net.status === 'offline'), 'server stopped → OFFLINE shown');
+
+  ok(errors.length === 0, 'no JavaScript errors ' + [...new Set(errors)].slice(0, 6).join(' | '));
+  await browser.close(); srv.kill();
+  console.log(failed ? failed + ' FAILED' : 'ALL PASSED'); process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e.message.split('\n').slice(0, 8).join('\n')); process.exit(1); });

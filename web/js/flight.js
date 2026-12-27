@@ -158,7 +158,8 @@
     document.body.classList.toggle('deck', isDeck);
   };
 
-  const seatName = () => { const i = fl.cfg.seat || 0, n = F.seatColumns(fl.spec).length; return (Math.floor(i / n) + 1) + 'ABCDEFGHJK'[i % n]; };
+  const seatIndex = () => { if (fl.cfg.seat != null) return fl.cfg.seat; const n = F.seatColumns(fl.spec).length; return Math.floor(fl.spec.seats / n * 0.4) * n; };
+  const seatName = () => { const i = seatIndex(), n = F.seatColumns(fl.spec).length; return (Math.floor(i / n) + 1) + 'ABCDEFGHJK'[i % n]; };
   const camName = c => F.t('cam_' + c) + (c === 'cabin' ? ' · ' + seatName() : '');
 
   fl.action = function (a) {
@@ -429,6 +430,7 @@
       const nearRidge = s.agl < 1200 && s.ground > 1500 ? 0.15 : 0;
       const env = { wind, turb: Math.min(1, wx.turb + nearRidge * (wx.wind / 8)), gust: wx.gust, shear: wx.shear, surface: world.surface() };
       for (let i = 0; i < fl.rate; i++) { if (s.push) O.stepPushback(s, dt); P.advance(s, dt, env); }
+      world.env.hour = (world.env.hour + dt * fl.rate / 3600) % 24; // the sun moves with the flight clock: sunrise and sunset happen en route
       events(); progress(dt * fl.rate);
       if (s.ap.on) UI.throttle(s.throttle);
       F.net.sendState(s, fl.spec.id);
@@ -501,10 +503,11 @@
 
   function updateCamera(dt, best) {
     const s = fl.s, cam = world.camera, V = p => new BABYLON.Vector3(p[0], p[1], p[2]);
-    const seat = F.seatPos(fl.spec, fl.cfg.seat || 0);
+    const seat = F.seatPos(fl.spec, seatIndex());
     const p = Cam.pose(camState, s, fl.spec, { seat, time, best, ground: geo.height });
     const shake = fl.paused ? 0 : s.shake * (p.interior ? 0.025 : 0.1), jitter = () => (Math.random() - 0.5) * shake;
     cam.fov = p.fov; cam.minZ = p.minZ;
+    if (!p.interior && fl.cam !== 'tower' && best && best.type !== 'fiction') keepOutside(p.pos, best);
     if (p.interior) {
       const q = BABYLON.Quaternion.RotationYawPitchRoll(s.psi, -s.theta, -s.phi);
       cam.position.set(p.pos[0] + jitter(), p.pos[1] + jitter(), p.pos[2] + jitter());
@@ -517,6 +520,15 @@
     if (blend) { blend.t += dt / 0.7; if (blend.t >= 1) blend = null; else { const e = blend.t * blend.t * (3 - 2 * blend.t); rel = rel.map((v, i) => blend.from[i] + (v - blend.from[i]) * e); } }
     lastRel = rel;
     cam.position.copyFrom(V([rel[0] + jitter(), rel[1] + s.alt + jitter(), rel[2] + jitter()])); cam.setTarget(V(p.target));
+  }
+
+  /* an outside camera near the terminals stays on the airside of them */
+  function keepOutside(pos, a) {
+    const s = fl.s, limit = O.layout(a).front - 12;
+    const g = geo.rwyCoords(a, s.lat + pos[2] / geo.MLAT, s.lon + pos[0] / (geo.MLON * Math.cos(s.lat * D))), me = geo.rwyCoords(a, s.lat, s.lon);
+    if (g.across <= limit || me.across > limit || pos[1] > a.elev + 32 || Math.abs(g.along) > 660) return;
+    const k = (limit - me.across) / (g.across - me.across);
+    pos[0] *= k; pos[2] *= k; pos[1] = s.alt + (pos[1] - s.alt) * k + (1 - k) * 9; // closer, and a little higher
   }
 
   /* ---------- HUD ---------- */

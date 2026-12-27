@@ -173,9 +173,15 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td{padding:3px 4px;bo
 #mapCard{position:absolute;left:calc(8px + var(--sl));bottom:calc(8px + var(--sb));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 11px;max-width:330px;font-size:12.5px}
 #toast{position:fixed;left:50%;bottom:calc(52px + var(--sb));transform:translateX(-50%);z-index:8;background:rgba(5,14,28,.94);border:1px solid var(--acc);border-radius:10px;padding:7px 14px;font-size:12.5px;max-width:80%;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.show{opacity:1}
-#loading{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;background:radial-gradient(circle at 50% 120%,#14467a,#040a15 70%)}
-#loading .logo{font-size:44px;color:var(--acc)}
-#loading .prog{width:240px}
+#loading{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;text-align:center;background:#050c1d;overflow:hidden}
+#loading::before{content:"";position:absolute;inset:-40px;background:url(../img/loading.jpg) center/cover;filter:blur(24px) brightness(.4)}
+#loadArt{position:relative;flex:1;min-height:0}
+#loadArt img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#loadFoot{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;padding:7px 20px 0}
+#loading .prog{width:min(60vw,520px);height:11px;margin:0;border:1px solid #b8871f;border-radius:7px;background:#061127}
+#loading .prog i{background:linear-gradient(90deg,#c48f1c,#ffe08a);transition:none}
+#progPct{min-width:48px;text-align:right;font-size:16px;color:#ffd977;font-variant-numeric:tabular-nums}
+#loadTxt{position:relative;margin:0;padding:2px 12px calc(5px + var(--sb));font-size:11px;color:#c9d8ee}
 #rotate{position:fixed;inset:0;z-index:10;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
 #rotate div{font-size:54px}
 #rotate.off{display:none!important}

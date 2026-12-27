@@ -123,7 +123,7 @@
       const fl = world.env.flash;
       sun.intensity = (elev > 0 ? 0.15 + 0.52 * day : 0.1) * w.dim + fl;
       sun.diffuse = C(1, 0.92 - dusk * 0.3, 0.85 - dusk * 0.5);
-      hemi.intensity = (0.2 + 0.36 * day) * (0.55 + 0.45 * w.dim) + fl * 0.6;
+      hemi.intensity = (0.3 + 0.28 * day) * (0.55 + 0.45 * w.dim) + fl * 0.6;
       hemi.groundColor = C(0.22, 0.19, 0.16); hemi.diffuse = C(0.75 + 0.2 * day, 0.82 + 0.15 * day, 1);
       const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
       let top = mix([4, 8, 22], [42, 102, 188], day), hor = mix([14, 22, 44], [170, 204, 232], day);

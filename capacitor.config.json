@@ -1,6 +1,6 @@
 {
   "appId": "tj.mansurair.flightsim",
-  "appName": "Flight Sim TJ",
+  "appName": "Flight Simulator Tajikistan",
   "webDir": "www",
   "backgroundColor": "#07111f",
   "ios": { "scrollEnabled": false },

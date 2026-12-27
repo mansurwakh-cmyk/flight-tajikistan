@@ -317,17 +317,31 @@
     ui = F.screens({ h, btn, select, field, header, show, rerender, persist, toast, money, t, L, save: () => save, level, openMap, rent, plan, runDay, launch, airport, stored: () => stored });
     Object.assign(SCREENS, { home: ui.home, aircraft: ui.aircraft, airlines: ui.airlines, manage: ui.manage, career: ui.career, missions: ui.missions, profile: ui.profile });
     apply();
-    $('loadBrand').textContent = ''; $('loadBrand').append(F.brand.element('big'));
     $('rotGo').onclick = () => $('rotate').classList.add('off');
-    const bar = $('progBar'), txt = $('loadTxt'); txt.textContent = t('loading');
+    const bar = $('progBar'), pct = $('progPct'), txt = $('loadTxt'); txt.textContent = t('loading') + ' · ' + t('version') + ' ' + F.brand.VERSION;
     if (!window.BABYLON) { txt.textContent = 'Babylon.js бор нашуд. Интернетро санҷед ва саҳифаро нав кунед. / Не удалось загрузить Babylon.js. / Babylon.js failed to load.'; return; }
+    // the loading line runs from 0 to 100: it follows the real loading stages and reaches 100 only when the game is ready
+    const load = { target: 5, shown: 0, at: performance.now() };
+    let dem = false;
+    const tick = now => {
+      const step = Math.max(0, Math.min(0.1, (now - load.at) / 1000)) * 50; load.at = now;
+      load.shown = Math.min(load.target, load.shown + step);
+      bar.style.width = load.shown.toFixed(1) + '%'; pct.textContent = Math.floor(load.shown) + '%';
+      if (load.shown < 100) return void requestAnimationFrame(tick);
+      setTimeout(() => { $('loading').classList.add('hidden'); toast(t(dem ? 'realDem' : 'synthDem')); }, 350);
+    };
+    requestAnimationFrame(tick);
+    const stage = n => { load.target = n; return new Promise(done => setTimeout(done, 60)); };
     setTimeout(async () => {
       try {
+        await stage(12);
         geo.build();
-        let dem = false;
+        await stage(20);
         if (/^https?:/.test(location.protocol)) { try { dem = (await geo.loadRealDEM(5000)) > 0; } catch (e) { dem = false; } }
         save.lz.forEach((r, i) => registerLZ(r, i + 1));
+        await stage(35);
         world = F.createWorld($('view'), save.settings);
+        await stage(45);
         terrain = F.terrain.create(world.scene, { quality: save.settings.quality, season: save.settings.season });
         F.flight.init(world, terrain);
         F.showroom.init(world.engine, $('view'));
@@ -340,6 +354,7 @@
             for (const p of F.net.players.values()) if (p.lat != null) out.push({ lat: p.lat, lon: p.lon, hdg: p.psi / geo.D2R, name: p.name }); return out; }
         });
         bindMap();
+        load.target = 55;
         F.net.onChange = type => { if (screen === 'multi' && type !== 'state') rerender(); if (type === 'chat' && F.flight.active && screen === 'none') { const c = F.net.chat[F.net.chat.length - 1]; toast('💬 ' + c.name + ': ' + c.text); } };
         let last = performance.now(), loaded = false, idle = 0;
         world.engine.runRenderLoop(() => {
@@ -352,8 +367,8 @@
           } catch (e) { window.fstError(e.message + ' | ' + String(e.stack || '').split('\n').slice(0, 3).join(' ').replace(/https?:\/\/[^ )]*\//g, '')); } // keep drawing even if one part fails
           if (!hangar) world.scene.render();
           if (!loaded) {
-            bar.style.width = Math.round((terrain.progress || 0) * 100) + '%';
-            if (terrain.ready) { loaded = true; $('loading').classList.add('hidden'); show('home'); toast(t(dem ? 'realDem' : 'synthDem')); }
+            load.target = Math.max(load.target, 55 + Math.round((terrain.progress || 0) * 40));
+            if (terrain.ready) { loaded = true; load.target = 100; show('home'); }
           }
           if (!$('mapWrap').classList.contains('hidden') && F.net.status === 'online') map.draw();
         });

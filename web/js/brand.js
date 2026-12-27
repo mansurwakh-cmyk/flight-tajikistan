@@ -53,7 +53,6 @@
   function splash(w, h) {
     const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
     g.fillStyle = '#050c1d'; g.fillRect(0, 0, w, h);
-    const gr = g.createRadialGradient(w / 2, h * 0.45, 0, w / 2, h * 0.45, Math.min(w, h) * 0.6); gr.addColorStop(0, '#15325f'); gr.addColorStop(1, '#050c1d'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
     const u = Math.min(w, h), m = canvas(Math.round(u * 0.34), false); g.drawImage(m, w / 2 - m.width / 2, h / 2 - m.height * 0.82);
     g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.font = `300 ${u * 0.032}px ${FONT}`; g.fillText(NAME1.split('').join(' '), w / 2, h / 2 + u * 0.095);
     g.fillStyle = '#f0c04a'; g.font = `800 ${u * 0.062}px ${FONT}`; g.fillText(NAME2, w / 2, h / 2 + u * 0.17);

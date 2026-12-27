@@ -2,7 +2,7 @@
 // Run after `npm run web`:  node tools/shots.js [name-filter]
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.resolve('www'), OUT = path.resolve('shots');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 const log = [], say = m => { console.log(m); log.push(m); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
@@ -25,6 +25,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (sc.save) await page.addInitScript(s => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('fst-save-v1', s); sessionStorage.setItem('seeded', '1'); } }, JSON.stringify(sc.save));
       const t0 = Date.now();
       await page.goto('http://localhost:8099/');
+      if (sc.name === 'menu') { await page.waitForFunction(() => document.querySelector('#loadArt img').complete); await page.screenshot({ path: path.join(OUT, 'loading.jpg'), type: 'jpeg', quality: 80 }); }
       await page.waitForSelector('#loading.hidden', { state: 'attached', timeout: 150000 });
       say(`[${sc.name}] loaded in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
       let n = 0;

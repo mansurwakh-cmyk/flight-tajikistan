@@ -8,6 +8,8 @@
 <title>Flight Simulator Tajikistan</title>
 <meta name="application-name" content="Flight Simulator Tajikistan">
 <meta name="version" content="2.00">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -100,7 +102,11 @@
   <div id="mapCard" class="hidden"></div>
 </div>
 <div id="toast"></div>
-<div id="loading"><div id="loadBrand"></div><div class="prog"><i id="progBar"></i></div><p id="loadTxt">…</p></div>
+<div id="loading">
+  <div id="loadArt"><img src="img/loading.jpg" alt="Flight Simulator Tajikistan"></div>
+  <div id="loadFoot"><div class="prog"><i id="progBar"></i></div><b id="progPct">0%</b></div>
+  <p id="loadTxt">…</p>
+</div>
 <div id="rotate"><div>📱↻</div><p id="rotTxt">Телефонро уфуқӣ гардонед<br>Поверните телефон<br>Rotate your phone</p><button id="rotGo">Идома / Продолжить / Continue</button></div>
 <pre id="errors" class="hidden"></pre>
 

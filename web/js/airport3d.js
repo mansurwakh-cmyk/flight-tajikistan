@@ -85,11 +85,13 @@
       const flat = (name, w, d, x, z, y, material) => { const m = BABYLON.MeshBuilder.CreateGround(name, { width: w, height: d }, scene); m.parent = inner; m.position.set(x, y, z); m.material = material; m.receiveShadows = true; m.isPickable = false; return m; };
       const put = (mesh, x, y, z, material) => { mesh.parent = inner; mesh.position.set(x, y, z); mesh.material = material; mesh.isPickable = false; return mesh; };
       const many = (name, w, h, d, list, material) => instanced(box(name, w, h, d), list, inner, material);
+      /* name boards: billboards ignore a rotated parent, so they hang on the unrotated root */
+      const board = (text, x, y, z, color, width) => { const h = a.hdg * D; label(text, root, 0, color, width).position.set(x * Math.cos(h) + z * Math.sin(h), a.elev + y, -x * Math.sin(h) + z * Math.cos(h)); };
       const rwm = new BABYLON.StandardMaterial('rwm' + a.id, scene); rwm.diffuseTexture = runwayTexture(a, a.hdg); rwm.specularColor = C(0, 0, 0); rwm.backFaceCulling = false; rwm.zOffset = -4;
       flat('rwy', W, L, 0, 0, 0.25, rwm);
 
       if (a.type === 'fiction') {
-        label((F.lang === 'en' ? 'FICTIONAL · ' : F.lang === 'ru' ? 'ВЫМЫШЛЕННАЯ · ' : 'ХАЁЛӢ · ') + a.name[F.lang], inner, 45, '#ff9f6b', 260).position.x = 70;
+        board((F.lang === 'en' ? 'FICTIONAL · ' : F.lang === 'ru' ? 'ВЫМЫШЛЕННАЯ · ' : 'ХАЁЛӢ · ') + a.name[F.lang], 70, 45, 0, '#ff9f6b', 260);
         put(cyl('sock', 0.4, 7, 6), 45, 3.5, -L / 2 + 100, M('tWhite', 0.9, 0.9, 0.88)); const s = cyl('sockc', 1.6, 4, 8, 0.4); s.rotation.z = Math.PI / 2; put(s, 47, 7, -L / 2 + 100, M('orange', 0.95, 0.5, 0.05));
       } else {
         const asphalt = M('asphalt', 0.27, 0.28, 0.3, { zOffset: -3 }), yellow = emissive('yellowP', 0.85, 0.7, 0.1), concrete = M('concrete', 0.56, 0.56, 0.55, { zOffset: -2 }), white = M('tWhite', 0.9, 0.9, 0.88);
@@ -102,6 +104,7 @@
           for (const z of [-L * 0.4, 0, L * 0.4]) { flat('conn', len, 23, mid, z, 0.2, asphalt); flat('cline', len, 0.6, mid, z, 0.32, yellow); }
         }
         const z0 = full ? -960 : lay.zMin, z1 = lay.zMax, apronW = front - 156;
+        o.apronM = concrete;
         flat('apron', apronW, z1 - z0, 156 + apronW / 2, (z0 + z1) / 2, 0.14, concrete);
         /* passenger terminals: glazed front, roof with a canopy over the airside */
         const terminal = (zc, len, h, name) => {
@@ -110,7 +113,7 @@
           put(box('canopy', 52, 1.1, len + 8), front + 17, h + 0.8, zc, roof);
           const ribs = []; for (let z = zc - len / 2 + 9; z < zc + len / 2; z += 18) ribs.push({ x: front - 6, y: h / 2 + 0.4, z }); many('rib', 0.7, h + 0.8, 0.7, ribs, white);
           const units = []; for (let z = zc - len / 2 + 25; z < zc + len / 2 - 10; z += 46) units.push({ x: front + 26, y: h + 2.4, z }); many('unit', 9, 2.2, 12, units, hangM);
-          label(name, inner, h + 14, '#ffd86b', full ? 150 : 110).position.set(front + 10, h + 14, zc);
+          board(name, front + 10, h + 14, zc, '#ffd86b', full ? 150 : 110);
         };
         const nm = a.name[F.lang], code = a.iata !== '—' ? a.iata + ' · ' : '';
         if (full) {
@@ -147,7 +150,7 @@
           /* cargo terminal with loading doors and containers */
           put(box('cargo', 50, 15, 220), front + 25, 7.5, -510, hangM); put(box('croof', 54, 1, 224), front + 25, 15.5, -510, roof);
           const doors = []; for (let z = -600; z <= -420; z += 30) doors.push({ x: front - 0.2, y: 4, z }); many('cdoor', 0.5, 8, 16, doors, darkM);
-          label('CARGO', inner, 28, '#7fe3ff', 100).position.set(front + 10, 28, -510);
+          board('CARGO', front + 10, 28, -510, '#7fe3ff', 90);
           const cont = [[], [], []]; for (let i = 0; i < 48; i++) cont[i % 3].push({ x: front - 9 - (i % 4) * 3.4, y: 1.3 + (i % 7 === 0 ? 2.2 : 0), z: -610 + Math.floor(i / 4) * 17 });
           [['#1f5fae', cont[0]], ['#a63a2a', cont[1]], ['#8d949e', cont[2]]].forEach(([hex, list], i) => { const col = BABYLON.Color3.FromHexString(hex); many('cont', 2.6, 2.2, 3.2, list, M('cont' + i, col.r, col.g, col.b)); });
           /* service buildings and the fire station */
@@ -267,6 +270,7 @@
       let clock = 0;
       o.animate = dt => {
         clock += dt;
+        if (o.apronM) { const k = world.night ? 0.2 : 0; o.apronM.emissiveColor.set(k, k * 0.95, k * 0.82); }
         const job = o.queue.shift(); if (job) job(); // one aircraft per frame, so loading stays smooth
         const res = world.reserved;
         for (const st of o.stands) { const free = !(res && res.id === a.id && res.z === st.z); if (st.nodes[0].isEnabled() !== free) for (const n of st.nodes) n.setEnabled(free); }

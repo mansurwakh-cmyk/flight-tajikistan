@@ -288,7 +288,7 @@
       cabin = new BABYLON.TransformNode('cabin', scene); cabin.parent = body;
       const E = (name, color, k) => { const m = M(name, color, { specularColor: new BABYLON.Color3(0.04, 0.04, 0.04) }); m.emissiveColor = C(color).scale(k == null ? 0.38 : k); return m; };
       const wall = E('cabW', '#e4e1da'), floor = E('cabF', '#2f3448', 0.25), aisle = E('cabA', lv.c1, 0.3), seatM = E('cabS', lv.c1, 0.22), trim = E('cabT', lv.c2, 0.35), uniform = E('cabU', '#1c2a52'), skin = E('cabK', '#d9a07a'), lamp = glow('#fff3d2');
-      const zA = -L * 0.28, zB = L * 0.3, len = zB - zA, zm = (zA + zB) / 2, w = R * 0.95, fy = -R * 0.45;
+      const zA = -L * 0.28, zB = L * 0.33, len = zB - zA, zm = (zA + zB) / 2, w = R * 0.95, fy = -R * 0.45;
       box(scene, cabin, 'floor', w * 2, 0.08, len, floor, 0, fy, zm);
       box(scene, cabin, 'aisle', 0.5, 0.02, len, aisle, 0, fy + 0.05, zm);
       box(scene, cabin, 'ceil', w * 1.45, 0.06, len, wall, 0, Math.max(R * 0.8, fy + 2.25), zm);

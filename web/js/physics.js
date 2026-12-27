@@ -139,7 +139,8 @@
         return { p: 0, q: 0 };
       }
     }
-    // speed
+    // speed: a selected speed too close to the stall is raised, otherwise stall protection would descend into the ground
+    if (spd > 0 && ap.lat !== 'APPR') spd = Math.max(spd, vStall(s) * 1.32);
     if (spd <= 0) { s.throttle = 0; }
     else {
       const e = spd - s.ias; ap.thrI = clamp(ap.thrI + e * 0.008 * dt, 0, 1);

@@ -83,7 +83,7 @@
       right: { target: [0, g + R * 0.6, 0], yaw: Math.PI / 2, pitch: 0.06, dist: L * 1.05 + 5 },
       wing: { target: [-b * 0.27, g - R * 0.4, L * 0.1 - b * 0.12], yaw: -0.45, pitch: 0.55, dist: b * 0.5 + 6 },
       engine: { target: [eng.p[0], g + eng.p[1], eng.p[2]], yaw: -0.55, pitch: 0.06, dist: eng.d * 4 + 2.5 },
-      gear: { target: [-Math.max(1.6, R * 1.3), g * 0.45, -L * 0.04], yaw: -1.15, pitch: 0.07, dist: g * 3 + 3.5 }
+      gear: { target: [-Math.max(1.2, R), g * 0.45, -L * 0.03], yaw: -2.45, pitch: 0.05, dist: g * 2.6 + 4 } // from behind, so the engine does not hide the wheels
     })[name] || full;
   }
 
