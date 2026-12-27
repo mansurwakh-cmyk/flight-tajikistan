@@ -11,6 +11,7 @@ PBF="$W/tajikistan.osm.pbf"
 # layer <name> <geometry types> <tag filters...>
 layer() {
   local name=$1 types=$2; shift 2
+  echo "== layer $name"
   osmium tags-filter "$PBF" "$@" -o "$W/layers/$name.osm.pbf" --overwrite
   osmium export "$W/layers/$name.osm.pbf" -f geojsonseq -x print_record_separator=false --geometry-types="$types" -o "$W/layers/$name.geojsonseq" --overwrite
 }
@@ -22,16 +23,8 @@ layer water   polygon             nwr/natural=water nwr/landuse=reservoir
 layer land    polygon             wr/landuse=residential,industrial,farmland,forest,orchard,vineyard wr/natural=wood,glacier
 layer aero    point,linestring,polygon nwr/aeroway=aerodrome,runway,terminal
 
-# buildings of the main cities only (the whole country would not fit in a phone)
-node -e '
-const c = require("./tools/cities.json");
-const ex = c.map(x => { const dla = x.km / 111, dlo = x.km / (111 * Math.cos(x.lat * Math.PI / 180)); return { output: x.id + ".osm.pbf", bbox: [x.lon - dlo, x.lat - dla, x.lon + dlo, x.lat + dla] }; });
-require("fs").writeFileSync(process.argv[1], JSON.stringify({ directory: process.argv[2], extracts: ex }));
-' "$W/extracts.json" "$W/layers"
-osmium extract -c "$W/extracts.json" "$PBF" --overwrite
-for id in $(node -e 'console.log(require("./tools/cities.json").map(c => c.id).join(" "))'); do
-  osmium tags-filter "$W/layers/$id.osm.pbf" wr/building -o "$W/layers/b-$id.osm.pbf" --overwrite
-  osmium export "$W/layers/b-$id.osm.pbf" -f geojsonseq -x print_record_separator=false --geometry-types=polygon -o "$W/layers/b-$id.geojsonseq" --overwrite
-done
+# all buildings in one pass; geodata.js keeps those of the main cities (the whole country would not fit in a phone)
+# (osmium extract with one output per city runs a CI machine out of memory)
+layer buildings polygon            wr/building
 
 node tools/geodata.js "$W" web/data

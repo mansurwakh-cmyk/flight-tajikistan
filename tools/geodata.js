@@ -232,25 +232,28 @@ async function convert(work, out, opts = {}) {
       runways: near.map(r => ({ a: [+r.a[1].toFixed(6), +r.a[0].toFixed(6)], b: [+r.b[1].toFixed(6), +r.b[0].toFixed(6)], surface: r.surface, width: r.width })) });
   }
 
-  /* city buildings */
-  const cities = require('./cities.json');
-  for (const city of cities) {
-    const rec = [], k = Math.cos(city.lat * D);
-    for await (const f of L('b-' + city.id)) {
-      for (const ring of outerRings(f.geometry)) {
-        if (ring.length < 4) continue;
-        const b = box(ring); if (!b || b.w * b.d < 20) continue;
-        const x = (b.lon - city.lon) * MLON * k, z = (b.lat - city.lat) * MLAT;
-        if (Math.abs(x) > 30000 || Math.abs(z) > 30000) continue;
-        const kind = buildingKind(f.properties, b.w, b.d);
-        rec.push([Math.round(x), Math.round(z), Math.min(255, Math.round(b.w)), Math.min(255, Math.round(b.d)), Math.round(b.ang / Math.PI * 255) & 255,
-          Math.min(255, Math.round(buildingHeight(f.properties, kind, b.w, b.d, rec.length))), kind]);
-      }
+  /* city buildings: one pass over every building of the country */
+  const cities = require('./cities.json').map(c => Object.assign({ k: Math.cos(c.lat * D), rec: [] }, c));
+  let total = 0;
+  for await (const f of L('buildings')) {
+    for (const ring of outerRings(f.geometry)) {
+      total++;
+      if (ring.length < 4) continue;
+      const [lon, lat] = ring[0];
+      const city = cities.find(c => Math.abs(lat - c.lat) * MLAT < c.km * 1000 && Math.abs(lon - c.lon) * MLON * c.k < c.km * 1000);
+      if (!city) continue;
+      const b = box(ring); if (!b || b.w * b.d < 20) continue;
+      const x = (b.lon - city.lon) * MLON * city.k, z = (b.lat - city.lat) * MLAT, kind = buildingKind(f.properties, b.w, b.d);
+      city.rec.push([Math.round(x), Math.round(z), Math.min(255, Math.round(b.w)), Math.min(255, Math.round(b.d)), Math.round(b.ang / Math.PI * 255) & 255,
+        Math.min(255, Math.round(buildingHeight(f.properties, kind, b.w, b.d, city.rec.length))), kind]);
     }
-    const buf = Buffer.alloc(rec.length * 9);
-    rec.forEach((r, i) => { const o = i * 9; buf.writeInt16LE(r[0], o); buf.writeInt16LE(r[1], o + 2); for (let j = 2; j < 7; j++) buf[o + 2 + j] = r[j]; });
+  }
+  console.log(`     ${total} buildings mapped in the country`);
+  for (const city of cities) {
+    const buf = Buffer.alloc(city.rec.length * 9);
+    city.rec.forEach((r, i) => { const o = i * 9; buf.writeInt16LE(r[0], o); buf.writeInt16LE(r[1], o + 2); for (let j = 2; j < 7; j++) buf[o + 2 + j] = r[j]; });
     fs.writeFileSync(path.join(out, 'buildings', city.id + '.bin'), buf);
-    world.cities.push({ id: city.id, lat: city.lat, lon: city.lon, km: city.km, count: rec.length });
+    world.cities.push({ id: city.id, lat: city.lat, lon: city.lon, km: city.km, count: city.rec.length });
   }
 
   const dem = opts.dem === undefined ? await buildDem(work) : opts.dem;
