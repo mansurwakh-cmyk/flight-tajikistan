@@ -1,6 +1,7 @@
 name: Build APK and IPA
 on:
   push:
+    branches: [main, build-app]
   workflow_dispatch:
 
 jobs:
