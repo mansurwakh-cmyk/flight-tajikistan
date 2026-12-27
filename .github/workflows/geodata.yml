@@ -1,0 +1,30 @@
+name: Geodata
+# Builds web/data from OpenStreetMap and elevation tiles. Used by the other workflows.
+on:
+  workflow_call:
+  push:
+    branches: [geo-check]
+jobs:
+  geodata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - id: month
+        run: echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      # the downloads are reused for a month, so builds do not hammer the data servers
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .geowork/tajikistan.osm.pbf
+            .geowork/dem
+          key: geodata-${{ steps.month.outputs.m }}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+      - run: ./tools/geodata.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geodata
+          path: web/data

@@ -1,0 +1,22 @@
+[
+  { "id": "dushanbe", "lat": 38.56, "lon": 68.787, "km": 11 },
+  { "id": "khujand", "lat": 40.283, "lon": 69.63, "km": 8 },
+  { "id": "bokhtar", "lat": 37.836, "lon": 68.78, "km": 6 },
+  { "id": "kulob", "lat": 37.912, "lon": 69.782, "km": 6 },
+  { "id": "khorog", "lat": 37.49, "lon": 71.553, "km": 6 },
+  { "id": "norak", "lat": 38.388, "lon": 69.325, "km": 5 },
+  { "id": "vakhsh", "lat": 37.711, "lon": 68.831, "km": 5 },
+  { "id": "levakant", "lat": 37.873, "lon": 68.914, "km": 4 },
+  { "id": "panjakent", "lat": 39.495, "lon": 67.609, "km": 4 },
+  { "id": "istaravshan", "lat": 39.914, "lon": 69.003, "km": 5 },
+  { "id": "isfara", "lat": 40.127, "lon": 70.625, "km": 5 },
+  { "id": "konibodom", "lat": 40.294, "lon": 70.431, "km": 5 },
+  { "id": "tursunzoda", "lat": 38.511, "lon": 68.231, "km": 4 },
+  { "id": "hisor", "lat": 38.526, "lon": 68.551, "km": 4 },
+  { "id": "vahdat", "lat": 38.556, "lon": 69.019, "km": 4 },
+  { "id": "danghara", "lat": 38.096, "lon": 69.347, "km": 4 },
+  { "id": "vose", "lat": 37.804, "lon": 69.645, "km": 3 },
+  { "id": "farkhor", "lat": 37.492, "lon": 69.405, "km": 3 },
+  { "id": "garm", "lat": 39.004, "lon": 70.292, "km": 3 },
+  { "id": "murghob", "lat": 38.17, "lon": 73.965, "km": 3 }
+]

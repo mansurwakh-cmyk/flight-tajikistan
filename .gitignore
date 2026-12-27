@@ -7,3 +7,6 @@ Payload/
 *.apk
 *.ipa
 shots/
+web/data/
+.geowork/
+server/data/
