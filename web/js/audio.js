@@ -63,7 +63,7 @@
     /* state: { s, rain, inside: 'deck' | 'cabin' | null, wiper, braking } or null for silence */
     update(state) {
       if (!ctx) return;
-      const t = ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.1);
+      const t = ctx.currentTime, set = (p, v) => { if (Number.isFinite(v)) p.setTargetAtTime(v, t, 0.1); };
       if (!state || !F.audio.enabled) { for (const k in N) set(N[k].g, 0); prev = null; return; }
       const s = state.s, prop = !!s.spec.prop, e = s.engine, n2 = s.n2, four = s.spec.engines === 4;
       const damp = state.inside === 'deck' ? 0.5 : state.inside === 'cabin' ? 0.65 : 1;

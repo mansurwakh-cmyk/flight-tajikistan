@@ -312,7 +312,8 @@
     s.distance += Math.hypot(s.vel[0], s.vel[2]) * dt;
 
     const water = geo.waterAt(s.lat, s.lon);
-    let ground = geo.height(s.lat, s.lon); if (water) ground = Math.max(ground, water.level);
+    let ground = geo.height(s.lat, s.lon);
+    if (water && Number.isFinite(water.level)) ground = Math.max(ground, water.level); // surveyed water has no level of its own: the terrain is its surface
     s.ground = ground;
     const bottom = s.alt - sp.gearH * (0.55 + 0.45 * s.gearPos);
     const hs = Math.hypot(s.vel[0], s.vel[2]);
@@ -394,8 +395,26 @@
     return out;
   }
 
+  /* if a step ever produces something that is not a number, the last good state is kept and the fault is noted */
+  const KEEP = ['lat', 'lon', 'alt', 'psi', 'theta', 'phi', 'p', 'q', 'r', 'fuel', 'engine', 'n2', 'throttle', 'gammaHold', 'ias', 'tas', 'vs', 'gs', 'agl', 'ground', 'track', 'distance', 'gload', 'maxG', 'maxBank', 'aoa', 'beta', 'mach', 'shake', 'flapPos', 'gearPos', 'spoilerPos'];
+  const good = new Float64Array(KEEP.length + 3);
+  function clean(s) { // controls
+    for (const k of ['rudder', 'brakeAxis', 'throttle']) if (!Number.isFinite(s[k])) s[k] = 0;
+    if (!Number.isFinite(s.stick.x)) s.stick.x = 0; if (!Number.isFinite(s.stick.y)) s.stick.y = 0;
+    for (const k of ['thrI', 'alt', 'spd', 'hdg']) if (!Number.isFinite(s.ap[k])) s.ap[k] = k === 'thrI' ? 0.5 : k === 'alt' ? Math.round(s.alt) : k === 'spd' ? s.spec.cruise * 0.7 : Math.round(s.psi / D);
+  }
+  function guarded(s, dt, env) {
+    clean(s);
+    for (let i = 0; i < KEEP.length; i++) good[i] = s[KEEP[i]];
+    for (let i = 0; i < 3; i++) good[KEEP.length + i] = s.vel[i];
+    step(s, dt, env);
+    if (Number.isFinite(s.lat + s.lon + s.alt + s.psi + s.theta + s.phi + s.vel[0] + s.vel[1] + s.vel[2] + s.fuel + s.engine + s.ias + s.agl + s.q + s.p + s.r)) return;
+    for (let i = 0; i < KEEP.length; i++) s[KEEP[i]] = good[i];
+    for (let i = 0; i < 3; i++) s.vel[i] = good[KEEP.length + i];
+    s.faults = (s.faults || 0) + 1; if (s.faults === 1) s.events.push({ type: 'fault' });
+  }
   /* advance by real dt using fixed sub-steps */
-  function advance(s, dt, env) { const n = Math.max(1, Math.ceil(dt / (1 / 60))); for (let i = 0; i < n; i++) step(s, dt / n, env); }
+  function advance(s, dt, env) { if (!(dt > 0)) return; const n = Math.max(1, Math.ceil(dt / (1 / 60))); for (let i = 0; i < n; i++) guarded(s, dt / n, env); }
 
   F.physics = { create, step, advance, onApproach, mass, vStall, vRotate, vRef, runwayAt, pavedAt, airportNear, windAt, director, warnings, setEngines, FLAPS, SURFACE, IDLE };
   if (typeof module !== 'undefined') module.exports = F.physics;

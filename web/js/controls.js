@@ -58,7 +58,7 @@
     hooks = h;
     const joy = $('joy'), knob = $('knob');
     drag(joy, e => {
-      const r = joy.getBoundingClientRect(), max = r.width / 2 - 16;
+      const r = joy.getBoundingClientRect(), max = Math.max(1, r.width / 2 - 16);
       let dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2; const d = Math.hypot(dx, dy); if (d > max) { dx *= max / d; dy *= max / d; }
       knob.style.transform = `translate(${dx}px,${dy}px)`;
       const set = F.settings();
@@ -70,7 +70,7 @@
 
     const rud = $('rudder'), rk = $('rudKnob');
     drag(rud, e => {
-      const r = rud.getBoundingClientRect(), max = r.width / 2 - rk.offsetWidth / 2;
+      const r = rud.getBoundingClientRect(), max = Math.max(1, r.width / 2 - rk.offsetWidth / 2);
       const dx = clamp(e.clientX - r.left - r.width / 2, -max, max);
       rk.style.transform = `translateX(${dx}px)`;
       const set = F.settings(), tiller = document.body.dataset.phase === 'taxi';

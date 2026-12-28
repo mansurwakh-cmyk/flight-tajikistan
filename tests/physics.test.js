@@ -101,5 +101,22 @@ route('b738', 'LBD', 'TAS', 3000);
   for (let i = 0; i < 60 * 60; i++) O.stepServices(sv, 1 / 60, (k, f) => { if (k === 'fuel') fuel += f; });
   ok(Math.abs(fuel - 1) < 1e-6 && sv.fuel.state === 'idle' && sv.bridge.state === 'ready' && !O.servicesClear(sv), 'fuel truck completes and leaves, jet bridge stays');
   O.request(sv, 'bridge'); for (let i = 0; i < 600; i++) O.stepServices(sv, 1 / 30); ok(O.servicesClear(sv), 'jet bridge retracts'); }
+{ // version 3.00 bug: the surveyed map's lakes have an outline but no water level, and every number became NaN over them
+  const enc = pts => { const out = []; let a = 0, b = 0; for (const q of pts) { const x = Math.round(q[0] * 1e5), y = Math.round(q[1] * 1e5); out.push(x - a, y - b); a = x; b = y; } return out; };
+  geo.applyWorld({ rivers: [], roads: [], land: [], regions: [], districts: [], places: [], cities: [], airports: [], border: [], water: [{ r: [enc([[38.0, 68.7], [38.0, 68.9], [38.2, 68.9], [38.2, 68.7]])] }] });
+  const finite = s => Number.isFinite(s.lat + s.lon + s.alt + s.psi + s.ias + s.agl + s.fuel + s.engine + s.vel[0] + s.vel[1] + s.vel[2]);
+  const s = P.create(F.getAircraft('dhc6'), { lat: 37.95, lon: 68.8, hdg: 0, airborne: true, alt: 2000, speed: 70 });
+  let over = false, sound = true;
+  run(s, 200, s => { over = over || !!geo.waterAt(s.lat, s.lon); sound = sound && finite(s); });
+  ok(over && sound && finite(s) && !s.faults, 'flying over a surveyed reservoir keeps every number finite');
+  const low = P.create(F.getAircraft('dhc6'), { lat: 38.1, lon: 68.8, hdg: 0, airborne: true, alt: geo.height(38.1, 68.8) + 30, speed: 50 });
+  low.stick.y = -0.6; run(low, 60);
+  ok(low.crashed === 'water' && finite(low), 'descending onto surveyed water is a water landing, not a broken game');
+  const t = P.create(F.getAircraft('dhc6'), { lat: 37.6, lon: 68.8, hdg: 0, airborne: true, alt: 2000, speed: 70 });
+  run(t, 2); t.rudder = NaN; t.stick.x = NaN; run(t, 2);
+  ok(finite(t) && t.rudder === 0, 'a broken control input is ignored');
+  run(t, 1, null, { wind: [NaN, 0] });
+  ok(finite(t) && t.faults > 0 && t.events.some(e => e.type === 'fault'), 'a broken calculation keeps the last good state and is noted');
+  const alt = t.alt; run(t, 5); ok(finite(t) && t.alt !== alt, 'and the flight carries on'); }
 console.log(failed ? failed + ' FAILED' : 'ALL PASSED');
 process.exitCode = failed ? 1 : 0;
