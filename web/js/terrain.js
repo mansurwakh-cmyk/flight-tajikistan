@@ -103,6 +103,10 @@
 
     const tileBox = (l, i, j) => { const s = S0 / (1 << l); return { s, lat0: j * s, lon0: i * s * RATIO, lat1: (j + 1) * s, lon1: (i + 1) * s * RATIO }; };
 
+    /* The surveyed map is thousands of paths per tile. On a GPU canvas that work queues up behind the 3D frames and stalls them
+       (measured: loading went from 7 s to over 5 minutes), so ground textures are painted in ordinary memory and uploaded once. */
+    const softCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; };
+
     function paint(ctx, size, b, H, hMin, season) {
       const res = Math.min(size, 160), img = ctx.createImageData(res, res), d = img.data;
       const wm = (b.lon1 - b.lon0) * geo.MLON * Math.cos((b.lat0 + b.lat1) / 2 * D), hm = (b.lat1 - b.lat0) * geo.MLAT;
@@ -119,7 +123,7 @@
         }
       }
       if (res === size) ctx.putImageData(img, 0, 0);
-      else { const tmp = document.createElement('canvas'); tmp.width = tmp.height = res; tmp.getContext('2d').putImageData(img, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(tmp, 0, 0, size, size); }
+      else { const tmp = softCanvas(res, res); tmp.getContext('2d').putImageData(img, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(tmp, 0, 0, size, size); }
 
       const k = size / hm, kx = size / wm, mppT = hm / size;
       const X = lon => (lon - b.lon0) / (b.lon1 - b.lon0) * size, Y = lat => (b.lat1 - lat) / (b.lat1 - b.lat0) * size;
@@ -236,7 +240,7 @@
       const mesh = new BABYLON.Mesh('t' + key, scene), vd = new BABYLON.VertexData();
       vd.positions = pos; vd.normals = nrm; vd.uvs = uv; vd.uvs2 = uv2; vd.indices = ind; vd.applyToMesh(mesh);
       const size = Q[api.quality].tex;
-      const tex = new BABYLON.DynamicTexture('tx' + key, { width: size, height: size }, scene, true);
+      const tex = new BABYLON.DynamicTexture('tx' + key, softCanvas(size, size), scene, true);
       paint(tex.getContext(), size, b, H, hMin, api.season); tex.update();
       const cv = tex.getContext().canvas; if (cv) cv.width = cv.height = 1; // the GPU copy is enough; frees canvas memory on iPhone
       tex.wrapU = tex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE; tex.anisotropicFilteringLevel = 8;

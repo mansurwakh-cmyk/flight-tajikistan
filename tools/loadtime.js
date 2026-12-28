@@ -9,6 +9,7 @@ const srv = http.createServer((q, r) => {
 });
 const without = edit => async page => page.route('**/data/world.json', async route => { const w = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/world.json'))); edit(w); await route.fulfill({ contentType: 'application/json', body: JSON.stringify(w) }); });
 const VARIANTS = {
+  'full': () => {},
   'no-map-data': page => page.route('**/data/world.json', r => r.fulfill({ status: 404 })),
   'no-land': without(w => { w.land = []; }),
   'no-roads-rivers': without(w => { w.roads = []; w.rivers = []; }),
