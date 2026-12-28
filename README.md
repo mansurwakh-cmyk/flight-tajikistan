@@ -1,22 +1,28 @@
-# Flight Simulator Tajikistan — Version 2.00
+# Flight Simulator Tajikistan — Version 3.00
 
 Симулятори парвоз дар Тоҷикистон (Babylon.js + Capacitor) барои Android ва iPhone.
 
 ## Гирифтани APK ва IPA
 1. GitHub → **Actions** → **Build APK and IPA** → охирин иҷрои сабз.
-2. Поён, дар **Artifacts**: `FlightSimTajikistan-apk` ва `FlightSimTajikistan-ipa` (ҳар кадом .zip аст — аввал кушоед).
+2. Поён, дар **Artifacts**: `flight-apk` (дарунаш `flight.apk`) ва `flight-ipa` (дарунаш `flight.ipa`). Ҳар кадом .zip аст — аввал кушоед. Тағйироти версия: `RELEASE-NOTES.md`.
 
 Сохтан ҳангоми push ба `main` ё `build-app` худаш оғоз мешавад, ё бо тугмаи **Run workflow**.
 
+## Калиди имзои Android (муҳим)
+APK бо калиди доимӣ имзо мешавад, ки дар репозиторий **нест**. Дар GitHub → Settings → Secrets and variables → Actions ду secret лозим:
+`ANDROID_KEYSTORE_BASE64` ва `ANDROID_KEYSTORE_PASSWORD`. Файли `flight-signing.p12` ва паролро дар ҷои бехатар нигоҳ доред:
+агар гум шавад, APK-и нав болои кӯҳна насб намешавад. Нақши ангушти сертификат дар `signing/android-cert.sha256` аст; сохтан бо калиди дигар қатъ мешавад.
+
 ## Насб
-- **Android:** APK-и 1.00-ро аввал нест кунед (имзояш дигар аст; захираи бозӣ низ нест мешавад), баъд APK-ро насб кунед ва насб аз манбаи ношиносро иҷозат диҳед.
-- **iPhone:** IPA **бе имзо** аст. Онро бо Sideloadly ё AltStore ва Apple ID-и худ насб кунед. Бо Apple ID-и ройгон имзо 7 рӯз эътибор дорад.
+- **Android:** `flight.apk`-ро насб кунед ва насб аз манбаи ношиносро иҷозат диҳед. Аз 2.00 гузаштан: `RELEASE-NOTES.md`.
+- **iPhone:** `flight.ipa` **бе имзо** аст. Барои имзои Apple ҳисоби Apple Developer, сертификати distribution (.p12), provisioning profile ва Team ID лозим аст; онҳо дар ин лоиҳа нестанд. Бе онҳо бо Sideloadly ё AltStore ва Apple ID-и худ насб кунед (имзои ройгон 7 рӯз).
 
 ## Сохтан дар компютери худ
 Лозим: Node.js 22.
 
 Android (JDK 21 ва Android SDK):
 
+    ./tools/geodata.sh      # харита (osmium-tool лозим)
     npm install && npm run web
     npx cap add android && node patch.js android && npx cap sync android
     cd android && ./gradlew assembleDebug      # android/app/build/outputs/apk/debug/
@@ -36,12 +42,16 @@ iOS (танҳо дар Mac бо Xcode):
     tools/          скриншотҳо (workflow-и Screenshots, ҳангоми push ба preview)
 
 ## Версия
-2.00 (Android versionCode 200, iOS build 200). ID-и барнома: `tj.mansurair.flightsim`.
+3.00 (Android versionCode 300, iOS build 300). ID-и барнома: `tj.mansurair.flightsim`.
 
 ## Мултиплеер
-Танҳо бо сервери худ кор мекунад (`node server/server.js`, баъд `http://<IP>:8080`). Бе сервер бозӣ «офлайн»-ро нишон медиҳад.
+Ба сервер лозим дорад: ниг. `server/README.md`. Бе сервер бозӣ «офлайн»-ро нишон медиҳад.
+
+## Маълумоти харита
+`tools/geodata.sh` OpenStreetMap (Geofabrik) ва плиткаҳои баландиро ба `web/data/` табдил медиҳад.
+© OpenStreetMap contributors (ODbL) · Terrain Tiles (AWS / Mapzen: SRTM, GMTED and others).
 
 ## Маҳдудиятҳо
 - Дар телефони воқеӣ санҷида нашудааст (суръат ва садо номаълуманд).
 - Моделҳо бо код сохта шудаанд; нишон ва рангубори ширкатҳо хаёлӣ.
-- Координатаҳо тақрибӣ; минтақаҳои фуруди Вахш ва Норак хаёлӣ. Барои парвози воқеӣ истифода набаред.
+- Минтақаҳои фуруди Вахш ва Норак хаёлӣ. Барои парвози воқеӣ истифода набаред.
