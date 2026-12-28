@@ -5,8 +5,10 @@ const cam = (page, c) => page.evaluate(c => FST.flight.setCamera(c, true), c);
 const room = async (p, sleep, ac, view, airline) => { await p.evaluate(([ac, view, airline]) => { if (!FST.showroom.active || ac) FST.app.show('aircraft', { ac, airline }); if (view) FST.showroom.view(view); }, [ac, view, airline]); await sleep(5000); };
 /* put the aircraft over a place, at a height above its ground, and give the city time to stream in */
 const over = async (p, sleep, lat, lon, agl, psi) => {
-  await p.evaluate(([lat, lon, agl, psi]) => { const s = FST.flight.s, g = Math.max(FST.geo.height(lat, lon), 0); Object.assign(s, { lat, lon, alt: g + agl, psi }); s.ground = g; }, [lat, lon, agl, psi || 0]);
-  await sleep(9000);
+  await p.evaluate(([lat, lon, agl, psi]) => { // hold the aircraft there: at 2 frames a second it would fly away before the city has streamed in
+    const g = FST.geo.height(lat, lon), pose = () => Object.assign(FST.flight.s, { lat, lon, alt: g + agl, psi, theta: 0, phi: 0, p: 0, q: 0, r: 0, vel: [Math.sin(psi) * 75, 0, Math.cos(psi) * 75] });
+    clearInterval(window.__hold); window.__hold = setInterval(pose, 100); pose(); }, [lat, lon, agl, psi || 0]);
+  await sleep(45000);
 };
 const mapShot = async (p, shot, sleep, q, zoom, label) => {
   await p.fill('#mapSearch', q); await p.locator('#mapHits button').first().click(); await sleep(800);
@@ -16,7 +18,7 @@ module.exports = [
   { name: 'map', async run(p, shot, sleep) { await p.evaluate(() => FST.app.openMap(false)); await p.click('#mapTj'); await sleep(1500); await shot('country');
     await mapShot(p, shot, sleep, 'Душанбе', -1, 'dushanbe'); await mapShot(p, shot, sleep, 'Норак', 0, 'norak'); await mapShot(p, shot, sleep, 'Вахш', 1, 'vakhsh'); await mapShot(p, shot, sleep, 'Хоруғ', 0, 'khorog');
     say('[map] ' + await p.evaluate(() => JSON.stringify({ surveyed: FST.geo.real.loaded, districts: FST.geo.real.districts.length, places: FST.geo.real.places.length }))); } },
-  { name: 'world', async run(p, shot, sleep) { await launch(p, { from: 'DYU', to: 'KQT', ac: 'dhc6', airborne: true });
+  { name: 'world', async run(p, shot, sleep) { await launch(p, { from: 'DYU', to: 'KQT', ac: 'dhc6', airborne: true }); await settle(p, sleep, 6000); await shot('start');
     for (const [label, lat, lon, agl] of [['dushanbe', 38.545, 68.78, 600], ['dushanbe-low', 38.573, 68.787, 220], ['norak-dam', 38.34, 69.34, 900], ['vakhsh', 37.69, 68.83, 350], ['bokhtar', 37.82, 68.78, 400], ['khujand', 40.265, 69.62, 450], ['khorog', 37.475, 71.55, 600], ['pamir', 38.6, 72.3, 1500]]) { await over(p, sleep, lat, lon, agl); await shot(label); } } },
   { name: 'world-night', save: { v: 1, money: 1, xp: 0, owned: ['dhc6'], rented: [], selected: 'dhc6', airline: 'mansur', settings: { hour: 21, lang: 'ru', quality: 'high', weather: 'clear' } },
     async run(p, shot, sleep) { await launch(p, { from: 'DYU', to: 'KQT', ac: 'dhc6', airborne: true }); await over(p, sleep, 38.545, 68.78, 500); await shot('dushanbe'); } },

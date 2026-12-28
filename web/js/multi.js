@@ -62,7 +62,8 @@
 
       /* ---- in the room ---- */
       const join = p => { let near = airport('DYU'), best = 1e12; for (const a of geo.airports) { const d = geo.haversine(p.lat, p.lon, a.lat, a.lon); if (d < best) { best = d; near = a; } }
-        launch({ from: near, to: near, ac: F.aircraft.some(a => a.id === p.ac) ? p.ac : save.selected, airborne: true, pax: 0, payload: 0 }); const q = geo.offset(p.lat, p.lon, 180, 400); Object.assign(F.flight.s, { lat: q.lat, lon: q.lon, alt: p.alt + 40, psi: p.psi }); };
+        launch({ from: near, to: near, ac: F.aircraft.some(a => a.id === p.ac) ? p.ac : save.selected, airborne: true, pax: 0, payload: 0 }); const q = geo.offset(p.lat, p.lon, 180, 400); // the velocity must point where the nose does, or the aircraft arrives flying backwards and stalls
+        const s = F.flight.s, v = F.flight.spec.prop ? 70 : 130; Object.assign(s, { lat: q.lat, lon: q.lon, alt: p.alt + 40, psi: p.psi, vel: [Math.sin(p.psi) * v, 0, Math.cos(p.psi) * v] }); };
       const acName = id => { const a = F.aircraft.find(x => x.id === id); return a ? a.name : ''; };
       const isFriend = name => net.friends.some(f => f.name === name);
       const playerCards = h('div', { class: 'cards', style: 'margin-top:8px' }, players.map(p => h('div', { class: 'card' + (isFriend(p.name) ? ' sel' : '') }, h('b', {}, (isFriend(p.name) ? '★ ' : '') + p.name), h('p', {}, [p.airline, acName(p.ac), p.alt != null ? Math.round(p.alt) + ' m' : ''].filter(Boolean).join(' · ')),
