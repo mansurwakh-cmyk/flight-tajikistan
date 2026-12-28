@@ -24,6 +24,11 @@ async function diagnose(ctx, page, name) {
     const seen = new Set(); for (let at = id; at; at = parent.get(at)) { const n = byId.get(at); if (!/babylon/.test(n.callFrame.url) && n.callFrame.url) { const k = label(n); if (!seen.has(k)) { seen.add(k); total.set(k, (total.get(k) || 0) + dt); } } } });
   const top = m => [...m].sort((a, b) => b[1] - a[1]).slice(0, 18).map(([k, v]) => `  ${v.toFixed(1)} s  ${k}`).join('\n');
   say(`[${name}] self time:\n${top(self)}\n[${name}] game functions, including what they call:\n${top(total)}`);
+  /* the heaviest call stacks, with the source text at each frame of the minified library */
+  const stacks = new Map();
+  profile.samples.forEach((id, i) => { if (byId.get(id).callFrame.functionName === '(idle)') return; const chain = []; for (let at = id; at && chain.length < 14; at = parent.get(at)) chain.push(at); const k = chain.join(); stacks.set(k, (stacks.get(k) || 0) + (profile.timeDeltas[i] || 0) / 1e6); });
+  const lib = fs.readFileSync(path.join(ROOT, 'vendor/babylon.js'), 'utf8').split('\n');
+  for (const [k, v] of [...stacks].sort((a, b) => b[1] - a[1]).slice(0, 4)) say(`[${name}] stack, ${v.toFixed(1)} s:\n` + k.split(',').map(at => { const f = byId.get(+at).callFrame; return `  ${f.functionName || '(anonymous)'} ${f.url.split('/').pop()}:${f.lineNumber + 1}:${f.columnNumber}` + (/babylon/.test(f.url) ? '  «' + lib[f.lineNumber].slice(f.columnNumber, f.columnNumber + 110) + '»' : ''); }).join('\n'));
 }
 (async () => {
   fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
