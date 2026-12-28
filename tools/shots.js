@@ -1,10 +1,30 @@
 // Renders the game with real Babylon.js in headless Chromium (software WebGL) and saves screenshots + a log.
-// Run after `npm run web`:  node tools/shots.js [name-filter]
+// Run after `npm run web`:  node tools/shots.js [name,name…]     DIAG=1 also profiles the loading of the first one
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.resolve('www'), OUT = path.resolve('shots');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json', '.bin': 'application/octet-stream' };
 const log = [], say = m => { console.log(m); log.push(m); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/* where the time goes while the game loads: the loading percentage every few seconds and a CPU profile */
+async function diagnose(ctx, page, name) {
+  const cdp = await ctx.newCDPSession(page), t0 = Date.now();
+  await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 2000 }); await cdp.send('Profiler.start');
+  for (let i = 0; i < 12; i++) {
+    await sleep(8000);
+    const state = await Promise.race([page.evaluate(() => ({ pct: (document.querySelector('#loadPct') || {}).textContent, done: !!document.querySelector('#loading.hidden'), err: (document.querySelector('#errors') || {}).textContent })), sleep(5000).then(() => 'main thread busy')]);
+    say(`[${name}] ${((Date.now() - t0) / 1000).toFixed(0)} s: ${JSON.stringify(state)}`);
+    if (state.done) break;
+  }
+  const { profile } = await cdp.send('Profiler.stop');
+  const self = new Map(), byId = new Map(profile.nodes.map(n => [n.id, n])), parent = new Map();
+  for (const n of profile.nodes) for (const c of n.children || []) parent.set(c, n.id);
+  const label = n => `${n.callFrame.functionName || '(anonymous)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`;
+  const total = new Map();
+  profile.samples.forEach((id, i) => { const dt = (profile.timeDeltas[i] || 0) / 1e6; const own = label(byId.get(id)); self.set(own, (self.get(own) || 0) + dt);
+    const seen = new Set(); for (let at = id; at; at = parent.get(at)) { const n = byId.get(at); if (!/babylon/.test(n.callFrame.url) && n.callFrame.url) { const k = label(n); if (!seen.has(k)) { seen.add(k); total.set(k, (total.get(k) || 0) + dt); } } } });
+  const top = m => [...m].sort((a, b) => b[1] - a[1]).slice(0, 18).map(([k, v]) => `  ${v.toFixed(1)} s  ${k}`).join('\n');
+  say(`[${name}] self time:\n${top(self)}\n[${name}] game functions, including what they call:\n${top(total)}`);
+}
 (async () => {
   fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
   const srv = http.createServer((q, r) => {
@@ -13,9 +33,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }).listen(8099);
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const scenarios = require('./scenarios.js');
-  const filter = process.argv[2] || '';
-  for (const sc of scenarios) {
-    if (filter && !sc.name.includes(filter)) continue;
+  const filters = (process.argv[2] || '').split(',').filter(Boolean);
+  const order = filters.length ? filters.flatMap(f => scenarios.filter(s => s.name === f)) : scenarios; // in the order asked for
+  for (const sc of order) {
     const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, deviceScaleFactor: 1 });
     const page = await ctx.newPage(); page.setDefaultTimeout(120000);
     page.on('pageerror', e => say(`[${sc.name}] pageerror: ${e.message}`));
@@ -25,6 +45,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (sc.save) await page.addInitScript(s => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('fst-save-v1', s); sessionStorage.setItem('seeded', '1'); } }, JSON.stringify(sc.save));
       const t0 = Date.now();
       await page.goto('http://localhost:8099/');
+      if (process.env.DIAG) await diagnose(ctx, page, sc.name);
       if (sc.name === 'menu') { await page.waitForFunction(() => document.querySelector('#loadArt img').complete); await page.screenshot({ path: path.join(OUT, 'loading.jpg'), type: 'jpeg', quality: 80 }); }
       await page.waitForSelector('#loading.hidden', { state: 'attached', timeout: 150000 });
       say(`[${sc.name}] loaded in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
