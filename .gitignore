@@ -10,3 +10,6 @@ shots/
 web/data/
 .geowork/
 server/data/
+*.p12
+*.jks
+*.keystore

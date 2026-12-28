@@ -243,36 +243,80 @@
     }
   }
 
-  /* Optional real DEM (Terrarium tiles). Works only when hosted where external images are allowed. */
-  async function loadRealDEM(timeoutMs) {
-    build();
-    const z = 8, n = 2 ** z;
-    const tx = lon => Math.floor((lon + 180) / 360 * n);
-    const ty = lat => Math.floor((1 - Math.log(Math.tan(lat * D2R) + 1 / Math.cos(lat * D2R)) / Math.PI) / 2 * n);
-    const tiles = new Map(), jobs = [];
-    for (let x = tx(67.0); x <= tx(75.4); x++) for (let y = ty(41.2); y <= ty(36.5); y++) {
-      jobs.push(new Promise((res, rej) => {
-        const img = new Image(); img.crossOrigin = 'anonymous';
-        img.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0); tiles.set(x + ',' + y, g.getImageData(0, 0, 256, 256).data); res(); };
-        img.onerror = rej;
-        img.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
-      }));
-    }
-    await Promise.race([Promise.all(jobs), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs || 9000))]);
-    let count = 0;
-    for (let j = 0; j < NY; j++) {
-      const lat = B.lat0 + j * B.step;
-      const fy = (1 - Math.log(Math.tan(lat * D2R) + 1 / Math.cos(lat * D2R)) / Math.PI) / 2 * n;
-      for (let i = 0; i < NX; i++) {
-        const fx = (B.lon0 + i * B.step + 180) / 360 * n;
-        const d = tiles.get(Math.floor(fx) + ',' + Math.floor(fy)); if (!d) continue;
-        const o = (Math.floor((fy % 1) * 256) * 256 + Math.floor((fx % 1) * 256)) * 4;
-        H[j * NX + i] = d[o] * 256 + d[o + 1] + d[o + 2] / 256 - 32768;
-        R[j * NX + i] *= 0.2; count++;
-      }
-    }
-    return count;
+  /* ---------- real-world data: OpenStreetMap vectors and an elevation grid (built by tools/geodata.js) ---------- */
+  let dem = null; // { lat0, lon0, step, nx, ny, H: Int16Array }
+  const real = { loaded: false, rivers: [], roads: [], water: [], land: [], regions: [], districts: [], places: [], cities: [] };
+  function demHeight(lat, lon) {
+    if (!dem) return null;
+    const x = (lon - dem.lon0) / dem.step, y = (lat - dem.lat0) / dem.step;
+    if (x < 0 || y < 0 || x >= dem.nx - 1 || y >= dem.ny - 1) return null;
+    const i = x | 0, j = y | 0, fx = x - i, fy = y - j, k = j * dem.nx + i, H = dem.H;
+    return (H[k] * (1 - fx) + H[k + 1] * fx) * (1 - fy) + (H[k + dem.nx] * (1 - fx) + H[k + dem.nx + 1] * fx) * fy;
   }
+  /* integer deltas in 1e-5 degrees -> [[lat, lon], ...] */
+  function decode(a) { const out = []; let la = 0, lo = 0; for (let i = 0; i < a.length; i += 2) { la += a[i]; lo += a[i + 1]; out.push([la / 1e5, lo / 1e5]); } return out; }
+  function boxOf(pts) { let a = 90, b = -90, c = 180, d = -180; for (const p of pts) { if (p[0] < a) a = p[0]; if (p[0] > b) b = p[0]; if (p[1] < c) c = p[1]; if (p[1] > d) d = p[1]; } return [a, b, c, d]; }
+  function inRing(lat, lon, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[0] > lat) !== (b[0] > lat) && lon < (b[1] - a[1]) * (lat - a[0]) / (b[0] - a[0]) + a[1]) c = !c; } return c; }
+  /* grid index so that thousands of features can be searched by area */
+  function makeIndex(cell) {
+    const map = new Map(), key = (i, j) => i * 100000 + j;
+    return {
+      add(item, box) { for (let i = Math.floor(box[0] / cell); i <= Math.floor(box[1] / cell); i++) for (let j = Math.floor(box[2] / cell); j <= Math.floor(box[3] / cell); j++) { const k = key(i, j); let l = map.get(k); if (!l) map.set(k, l = []); l.push(item); } },
+      find(lat0, lat1, lon0, lon1) {
+        const out = new Set();
+        for (let i = Math.floor(lat0 / cell); i <= Math.floor(lat1 / cell); i++) for (let j = Math.floor(lon0 / cell); j <= Math.floor(lon1 / cell); j++) { const l = map.get(key(i, j)); if (l) for (const x of l) out.add(x); }
+        return out;
+      }
+    };
+  }
+  const wrap180 = d => ((d % 360) + 540) % 360 - 180;
+  /* move our airfields onto the surveyed runway centre, direction and length */
+  function adoptRunways(list) {
+    for (const a of airports) {
+      if (a.type === 'fiction' || a.type === 'intl') continue;
+      let best = null;
+      for (const f of list) {
+        if (haversine(a.lat, a.lon, f.lat, f.lon) > 7000) continue;
+        for (const r of f.runways) { const len = haversine(r.a[0], r.a[1], r.b[0], r.b[1]); if (len > 500 && (!best || len > best.len)) best = { r, len }; }
+      }
+      if (!best) continue;
+      let { a: p, b: q } = best.r;
+      if (Math.abs(wrap180(bearing(p[0], p[1], q[0], q[1]) - a.hdg)) > 90) [p, q] = [q, p];
+      a.lat = (p[0] + q[0]) / 2; a.lon = (p[1] + q[1]) / 2; a.hdg = Math.round(bearing(p[0], p[1], q[0], q[1]) * 10) / 10; a.len = Math.round(best.len);
+      if (best.r.width >= 18) a.width = Math.min(60, best.r.width);
+      a.surveyed = true;
+    }
+  }
+  function applyWorld(w, heights) {
+    if (heights && w.dem) dem = Object.assign({ H: heights }, w.dem);
+    const line = x => { const pts = decode(x.p); return Object.assign({}, x, { p: undefined, pts, box: boxOf(pts) }); };
+    real.rivers = w.rivers.map(line); real.roads = w.roads.map(line); real.land = w.land.map(line);
+    real.water = w.water.map(x => { const rings = x.r.map(decode); return { n: x.n, rings, box: boxOf(rings.flat()) }; }).filter(x => x.rings.length);
+    const area = x => { const rings = x.r.map(decode); return { n: x.n, c: x.c, rings, box: boxOf(rings.flat()) }; };
+    real.regions = w.regions.map(area); real.districts = w.districts.map(area);
+    real.places = w.places.map(p => ({ lat: p[0], lon: p[1], kind: p[2], pop: p[3], name: { tj: p[4], ru: p[5] || p[4], en: p[6] || p[5] || p[4] } }));
+    real.cities = w.cities;
+    real.index = { rivers: makeIndex(0.1), roads: makeIndex(0.1), land: makeIndex(0.1), water: makeIndex(0.2), places: makeIndex(0.1) };
+    for (const k of ['rivers', 'roads', 'land', 'water']) for (const x of real[k]) real.index[k].add(x, x.box);
+    for (const p of real.places) real.index.places.add(p, [p.lat, p.lat, p.lon, p.lon]);
+    if (w.border.length) { border.length = 0; for (const p of decode(w.border[0])) border.push(p); }
+    if (real.water.length) lakes.length = 0; // surveyed shorelines replace the sketched reservoir ribbons
+    adoptRunways(w.airports || []);
+    for (const a of airports) { a._p = a._ends = null; const h = a.type === 'intl' ? null : demHeight(a.lat, a.lon); if (h != null) a.elev = Math.round(h); }
+    for (const p of places) { const h = demHeight(p.lat, p.lon); if (h != null) p.elev = Math.round(h); }
+    pads = airports.map(padInfo);
+    real.loaded = true;
+  }
+  /* nearest surveyed settlement within about `km` */
+  function settlementNear(lat, lon, km) {
+    if (!real.loaded) return null;
+    const dLat = (km || 8) / 111, dLon = (km || 8) / 85; let best = null, bd = 1e12;
+    for (const p of real.index.places.find(lat - dLat, lat + dLat, lon - dLon, lon + dLon)) { const d = haversine(lat, lon, p.lat, p.lon); if (d < bd) { bd = d; best = p; } }
+    return best && { place: best, dist: bd };
+  }
+  const areaAt = (list, lat, lon) => list.find(x => lat >= x.box[0] && lat <= x.box[1] && lon >= x.box[2] && lon <= x.box[3] && x.rings.some(r => inRing(lat, lon, r))) || null;
+  const districtAt = (lat, lon) => areaAt(real.districts, lat, lon);
+  const regionAt = (lat, lon) => areaAt(real.regions, lat, lon);
 
   function sample(arr, lat, lon) {
     let x = (lon - B.lon0) / B.step, y = (lat - B.lat0) / B.step;
@@ -302,6 +346,17 @@
   }
 
   function rawHeight(lat, lon) {
+    const real_ = demHeight(lat, lon);
+    if (real_ != null) {
+      /* blend into the synthetic world near the edge of the surveyed grid */
+      const edge = Math.min(lat - dem.lat0, dem.lat0 + (dem.ny - 1) * dem.step - lat, lon - dem.lon0, dem.lon0 + (dem.nx - 1) * dem.step - lon);
+      if (edge >= 0.15) return real_;
+      const t = Math.max(0, edge / 0.15);
+      return real_ * t + synthHeight(lat, lon) * (1 - t);
+    }
+    return synthHeight(lat, lon);
+  }
+  function synthHeight(lat, lon) {
     build();
     const edge = Math.min(lat - B.lat0, B.lat1 - lat, lon - B.lon0, B.lon1 - lon);
     let h, rough;
@@ -334,7 +389,7 @@
       if (d < l.w) h = Math.min(h, l.level - 4 - 40 * (1 - d / l.w));
       else if (d < l.w + 700) { const t = (d - l.w) / 700; h = (l.level + 3) * (1 - t) + Math.max(h, l.level + 3) * t; }
     }
-    for (const t of places) {
+    if (!dem) for (const t of places) { // the sketched terrain needs level ground under towns; the surveyed one already has it
       const n = (lat - t.lat) * MLAT; if (n > 5000 || n < -5000) continue;
       const e = (lon - t.lon) * MLON * 0.78; if (e > 5000 || e < -5000) continue;
       const d = Math.sqrt(e * e + n * n) - 1500;
@@ -350,6 +405,7 @@
     return h;
   }
   function waterAt(lat, lon) {
+    if (real.loaded) for (const w of real.index.water.find(lat, lat, lon, lon)) if (lat >= w.box[0] && lat <= w.box[1] && lon >= w.box[2] && lon <= w.box[3] && w.rings.some(r => inRing(lat, lon, r))) return w;
     for (const l of lakes) { const b = l.box; if (lat < b[0] || lat > b[1] || lon < b[2] || lon > b[3]) continue; if (segDist(lat, lon, l.pts, MLON * Math.cos(lat * D2R)) < l.w) return l; }
     return null;
   }
@@ -385,6 +441,6 @@
     const score = e => Math.min(e.margin, 40) + (windSpd || 0) * 8 * Math.cos(((windFrom || 0) - e.hdg) * D2R);
     const ends = runwayEnds(a); return score(ends[0]) >= score(ends[1]) ? ends[0] : ends[1];
   }
-  F.geo = { meander, runwayEnds, bestRunway, D2R, MLAT, MLON, places, regions, airports, rivers, ridges, peaks, lakes, roads, border, bounds: B, height, waterAt, noise, hash, haversine, bearing, offset, rwyCoords, segDist, addAirport, build, loadRealDEM };
+  F.geo = { meander, runwayEnds, bestRunway, D2R, MLAT, MLON, places, regions, airports, rivers, ridges, peaks, lakes, roads, border, bounds: B, height, waterAt, noise, hash, haversine, bearing, offset, rwyCoords, segDist, addAirport, build, real, applyWorld, demHeight, decode, settlementNear, districtAt, regionAt };
   if (typeof module !== 'undefined') module.exports = F.geo;
 })(typeof window !== 'undefined' ? window : globalThis);

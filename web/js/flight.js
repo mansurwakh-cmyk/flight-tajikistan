@@ -428,6 +428,7 @@
       const parked = s.onGround && s.gs < 0.5 && s.parking && !s.push; // time may run faster while waiting at the stand
       if (s.agl < 250 && !s.ap.on && !parked && fl.rate > 2) fl.rate = 1;
       const nearRidge = s.agl < 1200 && s.ground > 1500 ? 0.15 : 0;
+      if (F.net.status === 'online') fl.rate = 1; // everyone online shares the same clock
       const env = { wind, turb: Math.min(1, wx.turb + nearRidge * (wx.wind / 8)), gust: wx.gust, shear: wx.shear, surface: world.surface() };
       for (let i = 0; i < fl.rate; i++) { if (s.push) O.stepPushback(s, dt); P.advance(s, dt, env); }
       world.env.hour = (world.env.hour + dt * fl.rate / 3600) % 24; // the sun moves with the flight clock: sunrise and sunset happen en route

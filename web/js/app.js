@@ -14,15 +14,27 @@
     paint: {}, custom: [], condition: {}, minutes: 0, km: 0,
     settings: { lang: 'tj', quality: 'medium', sound: true, weather: 'clear', hour: 11, season: 'winter', invert: false,
       sens: 1, rudSens: 1, deadZone: 0.05, response: 'real', voice: true, start: 'runway', panel2d: false, hudMap: true, hudData: true, hudExtra: true, hudGuide: true, hudCtx: true },
-    mp: { name: '', room: 'tj', url: '' }, plan: { from: 'DYU', to: 'KQT', mode: 'free' }
+    mp: { name: '', room: 'tj', url: '', account: '', token: '' }, plan: { from: 'DYU', to: 'KQT', mode: 'free' }
   });
   let save = fresh(), stored = true;
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY));
-    if (raw && raw.v === 1) { const f = fresh(); save = Object.assign(f, raw); for (const k of ['mansur', 'settings', 'mp', 'plan']) save[k] = Object.assign(fresh()[k], raw[k]); }
-  } catch (e) { stored = false; }
+  /* a stored save from any earlier version, completed with the fields added since; null if it is not a save */
+  function upgrade(raw) {
+    if (!raw || raw.v !== 1) return null;
+    const out = Object.assign(fresh(), raw); for (const k of ['mansur', 'settings', 'mp', 'plan']) out[k] = Object.assign(fresh()[k], raw[k]);
+    return out;
+  }
+  try { save = upgrade(JSON.parse(localStorage.getItem(KEY))) || save; } catch (e) { stored = false; }
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { stored = false; } };
   F.settings = () => save.settings;
+  /* replace the progress on this device with a downloaded save; the old one is kept as a backup */
+  function restore(data) {
+    const next = upgrade(data);
+    if (!next || !Array.isArray(next.owned) || !Array.isArray(next.lz)) return false;
+    next.mp = save.mp;
+    try { localStorage.setItem(KEY + '-backup', JSON.stringify(save)); localStorage.setItem(KEY, JSON.stringify(next)); } catch (e) { return false; }
+    location.reload(); return true;
+  }
+  let multiView;
 
   let world, terrain, map, ui, screen = 'home', mapFlight = false, lastFlight = null;
   const level = () => 1 + Math.floor(Math.sqrt(save.xp / 150));
@@ -120,27 +132,7 @@
       return [header(a.id + ' → ' + b.id + (F.ops.gateFor(a, spec, save.flights) ? ' · Gate ' + F.ops.gateFor(a, spec, save.flights).label : '')), h('p', {}, t('pax') + ': ' + pax + '/' + spec.seats + ' · ' + t('crew') + ': ' + save.mansur.crew),
         h('div', { class: 'card' }, bars.map(x => x.el)), h('h3', {}, t('seat')), grid, h('div', { class: 'row' }, btn(t('skip'), () => step(3)), startB)];
     },
-    multi() {
-      const mp = save.mp, net = F.net;
-      const url = mp.url || (location.protocol === 'http:' ? 'ws://' + location.host : '');
-      const nameI = h('input', { value: mp.name, maxlength: 20, change: () => { mp.name = nameI.value; persist(); } });
-      const roomI = h('input', { value: mp.room, maxlength: 20, change: () => { mp.room = roomI.value; persist(); } });
-      const urlI = h('input', { value: url, placeholder: 'ws://192.168.1.10:8080', change: () => { mp.url = urlI.value.trim(); persist(); } });
-      const chatI = h('input', { maxlength: 200 });
-      const log = h('div', { class: 'chat', id: 'chatLog' }, net.chat.map(c => h('div', {}, c.name + ': ' + c.text)));
-      setTimeout(() => log.scrollTop = 1e6, 0);
-      const players = [...net.players.values()];
-      return [header(t('multi'), h('span', { class: 'tag ' + (net.status === 'online' ? 'real' : 'fiction') }, net.status === 'online' ? t('online') + ' · ' + (players.length + 1) : net.status === 'connecting' ? '…' : t('offline'))),
-        h('div', { class: 'form' }, field(t('pname'), nameI), field(t('room'), roomI), field(t('server'), urlI),
-          h('div', { class: 'row' }, net.status === 'offline' ? btn(t('connect'), () => { const u = urlI.value.trim(); if (!/^wss?:\/\//.test(u)) return toast(t('offlineNote')); mp.url = u; persist(); net.connect(u, { name: mp.name, room: mp.room, airline: curAirline().name }); }, 'gold') : btn(t('disconnect'), () => { net.disconnect(); rerender(); }))),
-        net.status === 'offline' ? h('p', { class: 'card', style: 'margin-top:8px' }, t('offlineNote')) : null,
-        h('div', { class: 'cards', style: 'margin-top:8px' }, players.map(p => h('div', { class: 'card' + (save.friends.includes(p.name) ? ' sel' : '') }, h('b', {}, (save.friends.includes(p.name) ? '★ ' : '') + p.name), h('p', {}, (p.airline || '') + (p.airline === curAirline().name ? ' 🤝' : '') + (p.ac ? ' · ' + F.getAircraft(p.ac).name : '')),
-          h('div', { class: 'row' }, btn(t('addFriend'), () => { if (!save.friends.includes(p.name)) save.friends.push(p.name); persist(); rerender(); }),
-            btn(t('join'), () => { const q = geo.offset(p.lat, p.lon, 180, 400); let near = airport('DYU'), nd = 1e12; for (const a of geo.airports) { const d = geo.haversine(p.lat, p.lon, a.lat, a.lon); if (d < nd) { nd = d; near = a; } }
-              launch({ from: near, to: near, ac: p.ac || save.selected, airborne: true, pax: 0, payload: 0 }); Object.assign(F.flight.s, { lat: q.lat, lon: q.lon, alt: p.alt + 40, psi: p.psi }); }, '', p.lat == null))))),
-        h('p', { class: 'stats' }, t('friends') + ': ' + (save.friends.join(', ') || '—')),
-        log, h('div', { class: 'row' }, h('div', { style: 'flex:1' }, chatI), btn(t('send'), () => { net.say(chatI.value); chatI.value = ''; }, '', net.status !== 'online'))];
-    },
+    multi() { return multiView(); },
     airports() {
       const tag = a => a.type === 'fiction' ? h('span', { class: 'tag fiction' }, t('fiction')) : h('span', { class: 'tag' + (a.type === 'field' ? '' : ' real') }, a.type === 'field' ? t('field') : a.type === 'intl' ? t('intlAp') : t('real'));
       return [header(t('airports')), h('div', { class: 'cards' }, geo.airports.map(a => h('div', { class: 'card' }, h('h2', {}, a.name[F.lang]), tag(a),
@@ -171,10 +163,10 @@
         h('h3', {}, t('hudH')),
         h('div', { class: 'form' }, ['hudMap', 'hudData', 'hudExtra', 'hudGuide', 'hudCtx', 'panel2d'].map(k => field(t(k), toggle(k)))),
         F.flight.active ? null : h('div', { style: 'margin-top:10px' }, reset),
-        h('h3', {}, t('about')), h('div', { class: 'card about' }, F.brand.element(), h('p', {}, t('aboutText')))];
+        h('h3', {}, t('about')), h('div', { class: 'card about' }, F.brand.element(), h('p', {}, t('aboutText')), h('p', { class: 'stats' }, F.worlddata.ATTRIBUTION))];
     },
     pause() {
-      return [h('h2', {}, t('pause')), h('div', { class: 'menu' }, btn(t('resume'), resume, 'gold'), btn(t('restart'), () => launch(F.flight.cfg)), btn(t('settings'), () => show('settings')), btn(t('multi') + ' · chat', () => { show('multi'); $('screen').prepend(btn(t('resume'), resume, 'gold')); }), btn(t('quit'), quit)), h('p', { class: 'stats' }, t('help'))];
+      return [h('h2', {}, t('pause')), h('div', { class: 'menu' }, btn(t('resume'), resume, 'gold'), btn(t('restart'), () => launch(F.flight.cfg)), btn(t('settings'), () => show('settings')), btn(t('multi') + ' · chat', () => show('multi')), btn(t('quit'), quit)), h('p', { class: 'stats' }, t('help'))];
     },
     result(r) {
       const sc = r.score;
@@ -246,6 +238,8 @@
       if (done && !save.missions.includes(m.id)) { save.missions.push(m.id); save.money += m.reward; save.xp += m.xp; rows.push(['+', money(m.reward) + ' · ' + m.xp + ' XP']); }
     }
     persist(); fl.paused = true; show('result', { rows, score, stay: true });
+    // signed in: the flight also counts for the online profile and the shared airline (the server checks it is plausible)
+    if (F.net.account && at && e.runway) F.net.request('flight', { from: cfg.from.id, to: at.id, minutes: s.time / 60, km }).then(r => { if (F.net.account) F.net.account.profile = r.profile; }, () => {});
   }
   function crashed(why) { F.flight.paused = true; if (F.flight.cfg.biz) { save.rep = Math.max(0, save.rep - 10); save.money -= F.flight.spec.price * 0.002; save.rented = save.rented.filter(x => x !== F.flight.spec.id); persist(); } show('crash', why); }
 
@@ -254,7 +248,7 @@
     F.audio.init(); ui.closeShowroom();
     cfg = Object.assign({}, cfg); cfg.airline = ui.liveryFor(cfg.ac, save.airline);
     world.setEnvironment(save.settings.weather, save.settings.hour);
-    show('none'); F.flight.start(cfg, save.settings);
+    show('none'); F.flight.start(cfg, save.settings); F.net.spawn(); // a new flight may start anywhere
     const el = document.documentElement; try { if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {}); if (screenOri()) screenOri().lock('landscape').catch(() => {}); } catch (e) { /* not supported on iPhone */ }
   }
   const screenOri = () => window.screen && window.screen.orientation && window.screen.orientation.lock ? window.screen.orientation : null;
@@ -273,7 +267,15 @@
     const card = $('mapCard'); card.textContent = ''; card.classList.toggle('hidden', !hit); if (!hit) return;
     const o = hit.o, isAp = hit.kind === 'airport';
     const ap = isAp ? o : geo.airports.filter(a => geo.haversine(a.lat, a.lon, o.lat, o.lon) < 40000).sort((a, b) => geo.haversine(a.lat, a.lon, o.lat, o.lon) - geo.haversine(b.lat, b.lon, o.lat, o.lon))[0];
-    card.append(h('b', {}, o.name[F.lang]), h('div', {}, (o.region ? L(geo.regions[o.region]) + ' · ' : '') + o.lat.toFixed(4) + '°, ' + o.lon.toFixed(4) + '°' + (o.elev ? ' · ' + o.elev + ' m' : '')));
+    const elev = o.elev || (geo.real.loaded && geo.demHeight(o.lat, o.lon) != null ? Math.round(geo.demHeight(o.lat, o.lon)) : 0);
+    card.append(h('b', {}, o.name[F.lang]), h('div', {}, (o.region ? L(geo.regions[o.region]) + ' · ' : '') + o.lat.toFixed(4) + '°, ' + o.lon.toFixed(4) + '°' + (elev ? ' · ' + elev + ' m' : '')));
+    if (geo.real.loaded && !o.area) { // where exactly this is, from the survey
+      const k = F.lang === 'tj' ? 0 : F.lang === 'ru' ? 1 : 2, district = geo.districtAt(o.lat, o.lon), region = geo.regionAt(o.lat, o.lon), near = geo.settlementNear(o.lat, o.lon, 25);
+      const parts = [district && district.n[k], region && region.n[k]].filter(Boolean);
+      if (parts.length) card.append(h('div', {}, parts.join(' · ')));
+      if (hit.kind === 'point' && near) card.append(h('div', {}, '📍 ' + near.place.name[F.lang] + ' · ' + (near.dist / 1000).toFixed(1) + ' km'));
+      if (o.pop) card.append(h('div', {}, '👥 ' + o.pop.toLocaleString('ru-RU') + ' (OpenStreetMap)'));
+    }
     if (isAp && o.type === 'fiction') card.append(h('span', { class: 'tag fiction' }, t('fiction')));
     if (ap) {
       if (!isAp) card.append(h('div', {}, '🛬 ' + ap.name[F.lang] + ' · ' + Math.round(geo.haversine(ap.lat, ap.lon, o.lat, o.lon) / 1000) + ' km'));
@@ -282,7 +284,7 @@
       card.append(h('div', { class: 'row' }, mapFlight ? btn(t('setArr'), () => { F.flight.cfg.to = ap; Object.assign(F.flight.s.ap, { dest: ap, appr: null }); toast('→ ' + ap.name[F.lang]); closeMap(); }, 'gold')
         : [btn(t('setDep'), () => { save.plan.from = ap.id; persist(); map.draw(); mapSelect(hit); }), btn(t('setArr'), () => { save.plan.to = ap.id; persist(); $('mapWrap').classList.add('hidden'); show('fly'); }, 'gold')]));
     }
-    if (hit.kind === 'place' && !mapFlight) card.append(btn('✈︎ ' + t('startAir'), () => { const n = airport(save.plan.from); $('mapWrap').classList.add('hidden'); launch({ from: n, to: ap || n, ac: save.selected, airborne: true, pax: 0, payload: 0 });
+    if ((hit.kind === 'place' || hit.kind === 'point') && !mapFlight) card.append(btn('✈︎ ' + t('startAir'), () => { const n = airport(save.plan.from); $('mapWrap').classList.add('hidden'); launch({ from: n, to: ap || n, ac: save.selected, airborne: true, pax: 0, payload: 0 });
       const s = F.flight.s, p = geo.offset(o.lat, o.lon, 180, 5000); Object.assign(s, { lat: p.lat, lon: p.lon, psi: 0, alt: Math.max(geo.height(p.lat, p.lon), geo.height(o.lat, o.lon)) + 900 }); s.vel = [0, 0, F.flight.spec.prop ? 70 : 130]; }));
   }
   function addLZ(pos) {
@@ -315,6 +317,7 @@
   /* ---------- boot ---------- */
   function boot() {
     ui = F.screens({ h, btn, select, field, header, show, rerender, persist, toast, money, t, L, save: () => save, level, openMap, rent, plan, runDay, launch, airport, stored: () => stored });
+    multiView = F.multiScreen({ h, btn, select, field, header, show, resume, rerender, persist, toast, t, save: () => save, launch, airport, curAirline, restore });
     Object.assign(SCREENS, { home: ui.home, aircraft: ui.aircraft, airlines: ui.airlines, manage: ui.manage, career: ui.career, missions: ui.missions, profile: ui.profile });
     apply();
     $('rotGo').onclick = () => $('rotate').classList.add('off');
@@ -337,7 +340,7 @@
         await stage(12);
         geo.build();
         await stage(20);
-        if (/^https?:/.test(location.protocol)) { try { dem = (await geo.loadRealDEM(5000)) > 0; } catch (e) { dem = false; } }
+        dem = await F.worlddata.load(); // surveyed terrain, roads, rivers, towns and city buildings shipped with the app
         save.lz.forEach((r, i) => registerLZ(r, i + 1));
         await stage(35);
         world = F.createWorld($('view'), save.settings);
@@ -355,7 +358,14 @@
         });
         bindMap();
         load.target = 55;
-        F.net.onChange = type => { if (screen === 'multi' && type !== 'state') rerender(); if (type === 'chat' && F.flight.active && screen === 'none') { const c = F.net.chat[F.net.chat.length - 1]; toast('💬 ' + c.name + ': ' + c.text); } };
+        F.net.onChange = type => {
+          const c = F.net.chat[F.net.chat.length - 1], log = $('chatLog');
+          if (screen === 'multi' && type !== 'state') {
+            if (type === 'status' || !F.multiScreen.busy()) rerender();
+            else if (type === 'chat' && log) { log.append(h('div', {}, c.name + ': ' + c.text)); log.scrollTop = 1e6; } // the player is typing: do not redraw under them
+          }
+          if (type === 'chat' && F.flight.active && screen === 'none') toast('💬 ' + c.name + ': ' + c.text);
+        };
         let last = performance.now(), loaded = false, idle = 0;
         world.engine.runRenderLoop(() => {
           const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;

@@ -142,6 +142,7 @@
       cloudM.emissiveColor = C((0.2 + 0.8 * day) * (0.4 + 0.6 * w.dim), (0.2 + 0.77 * day - dusk * 0.2) * (0.4 + 0.6 * w.dim), (0.25 + 0.75 * day - dusk * 0.35) * (0.45 + 0.55 * w.dim));
       world.night = day < 0.35;
       glowM.emissiveColor = world.night ? C(1, 0.82, 0.45) : C(0.18, 0.2, 0.26);
+      cityKit.setNight(world.night ? 0.9 : 0);
       const shade = world.quality !== 'low' && day > 0.5 && w.dim > 0.72 && w.cloud > 5;
       if (shade) paintShadows(cloudCount(), 0.5);
       world.cloudShadow = shade ? shadowTex : null;
@@ -170,7 +171,18 @@
     /* ---------- water (reservoirs and lakes, reflective) ---------- */
     const waterM = new BABYLON.StandardMaterial('water', scene);
     waterM.diffuseColor = C(0.06, 0.33, 0.43); waterM.specularColor = C(0.9, 0.9, 0.8); waterM.specularPower = 180; waterM.emissiveColor = C(0.02, 0.07, 0.1); waterM.backFaceCulling = false;
-    const lakeMeshes = geo.lakes.map(l => {
+    /* surveyed lakes and reservoirs: a flat reflective sheet shaped by the real shoreline */
+    const shoreMeshes = () => geo.real.water.filter(w => (w.box[1] - w.box[0]) * (w.box[3] - w.box[2]) > 0.0004).slice(0, 60).map((w, n) => {
+      const ring = w.rings.reduce((a, b) => b.length > a.length ? b : a), step = Math.max(1, Math.floor(ring.length / 600));
+      const pts = ring.slice(0, -1).filter((p, i) => i % step === 0), lat = pts[0][0], lon = pts[0][1], cos = Math.cos(lat * D);
+      const xy = pts.map(p => [(p[1] - lon) * geo.MLON * cos, (p[0] - lat) * geo.MLAT]);
+      const levels = pts.map(p => geo.height(p[0], p[1])).sort((a, b) => a - b), level = levels[levels.length >> 2] + 1.5;
+      const pos = [], nor = [];
+      for (const [x, z] of xy) { pos.push(x, level, z); nor.push(0, 1, 0); }
+      const m = new BABYLON.Mesh('water' + n, scene), vd = new BABYLON.VertexData(); vd.positions = pos; vd.normals = nor; vd.indices = F.triangulate(xy); vd.applyToMesh(m); m.material = waterM; m.isPickable = false;
+      return { m, lat, lon, cos };
+    });
+    const lakeMeshes = geo.real.loaded ? shoreMeshes() : geo.lakes.map(l => {
       const pts = geo.meander(l.pts, l.w * 0.25, 500), o = pts[0], cos = Math.cos(o[0] * D), pos = [], nor = [], ind = [];
       pts.forEach((p, i) => {
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
@@ -260,7 +272,8 @@
       const at = (x, z) => ({ x, z, y: geo.height(t.lat + z / geo.MLAT, t.lon + x / (geo.MLON * cos)) });
       const marks = LANDMARKS[t.id] || [];
       const free = (x, z) => !geo.waterAt(t.lat + z / geo.MLAT, t.lon + x / (geo.MLON * cos)) && !marks.some(m => Math.hypot(x - m[0], z - m[1]) < m[2]);
-      for (let i = 0; i < n; i++) {
+      const surveyed = geo.real.cities.some(c => c.count > 500 && geo.haversine(c.lat, c.lon, t.lat, t.lon) < 4000);
+      for (let i = 0; i < (surveyed ? 0 : n); i++) {
         const a = rnd(i) * 6.283, r = Math.sqrt(rnd(i + 5000)) * rad;
         const x = Math.round(Math.cos(a) * r / 65) * 65 + 20, z = Math.round(Math.sin(a) * r / 65) * 65 + 20;
         if (!free(x, z)) continue;
@@ -292,7 +305,7 @@
     /* ---------- landmarks: Norak dam and bridges ---------- */
     function buildDam() {
       const lat = 38.3735, lon = 69.3505, root = new BABYLON.TransformNode('dam', scene), cos = Math.cos(lat * D);
-      const up = geo.lakes[0].pts[1], hdg = geo.bearing(lat, lon, up[0], up[1]);
+      const hdg = geo.bearing(lat, lon, 38.385, 69.385); // the reservoir lies upstream to the north-east
       const h = 300, wT = 30, wB = 620, len = 2400;
       const prof = [[-wB / 2, 915 - h], [-wT / 2, 918], [wT / 2, 918], [wB / 2, 915 - h]];
       const pos = [], ind = [], nor = [];
@@ -345,6 +358,7 @@
       g.fillStyle = '#ffffff'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 64, 35); t.update();
       const m = new BABYLON.StandardMaterial(key, scene); m.emissiveTexture = t; m.disableLighting = true; return (mats[key] = m);
     }
+    const cityKit = F.citybuild({ scene, world, instancedRaw: instanced });
     const airports = F.airport3d({ scene, world, M, emissive, label, instanced, runwayTexture, signMaterial, glowM });
 
     /* ---------- streaming of nearby objects ---------- */
@@ -354,6 +368,7 @@
       const near = (o, km) => Math.abs(o.lat - lat) < km / 111 && Math.abs(o.lon - lon) < km / 85;
       const far = { low: 14, medium: 20, high: 28, ultra: 40 }[world.quality];
       for (const t of geo.places) if (near(t, far)) want.set('t' + t.id, () => buildTown(t));
+      for (const c of geo.real.cities) if (c.count && near(c, far)) want.set('c' + c.id, () => cityKit.build(c));
       for (const a of geo.airports) if (near(a, 30)) want.set('a' + a.id, () => airports.build(a));
       F.terrain.vectors().bridges.forEach((b, i) => { if (near(b, 12)) want.set('b' + i, () => buildBridge(b)); });
       if (near({ lat: 38.37, lon: 69.35 }, 60)) want.set('dam', buildDam);
@@ -375,6 +390,7 @@
       for (const [, o] of live) {
         place(o.root, o); o.root.scaling.x = cos / o.cos;
         if (o.animate) o.animate(dt);
+        if (o.refresh) o.refresh(lat, lon, agl);
         if (o.papi) {
           for (const p of o.papi) {
             const c = geo.rwyCoords(o.a, lat, lon), dist = p.dirn * (-c.along) - o.a.len / 2 + 300;

@@ -5,9 +5,36 @@ on:
   workflow_dispatch:
 
 jobs:
-  android:
+  # real map of Tajikistan (OpenStreetMap + elevation tiles), packed into both apps
+  data:
+    uses: ./.github/workflows/geodata.yml
+
+  test:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node tests/geodata.test.js
+      - run: node tests/physics.test.js
+      - run: node tests/landing.test.js
+      - run: node tests/server.test.js
+
+  android:
+    needs: [data, test]
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      # without the permanent key there is no APK: an APK signed with a throwaway key could never be updated
+      - name: Check the signing key is configured
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Repository secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are missing (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
@@ -16,11 +43,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      # keep the same debug signing key between builds, so a new APK can install over the previous one
-      - uses: actions/cache@v4
+      - uses: actions/download-artifact@v5
         with:
-          path: ~/.android/debug.keystore
-          key: debug-keystore-v1
+          name: geodata
+          path: web/data
+      - run: test -s web/data/world.json && test -s web/data/dem.bin
       - run: npm install
       - run: npm run web
       - run: npx cap add android
@@ -28,19 +55,35 @@ jobs:
       - run: npx cap sync android
       - run: chmod +x gradlew && ./gradlew assembleDebug
         working-directory: android
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk FlightSimTajikistan.apk
+      - name: Sign with the permanent key and check it
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/signing.p12"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/signing.p12" --ks-key-alias flightsim --ks-pass env:KEYSTORE_PASSWORD --out flight.apk android/app/build/outputs/apk/debug/app-debug.apk
+          rm "$RUNNER_TEMP/signing.p12"
+          got=$("$tools/apksigner" verify --print-certs flight.apk | grep -m1 'certificate SHA-256' | awk '{print $NF}')
+          want=$(cat signing/android-cert.sha256)
+          echo "certificate $got"
+          [ "$got" = "$want" ] || { echo "::error::The APK is not signed with the expected key ($want)."; exit 1; }
+          "$tools/aapt" dump badging flight.apk | grep -m1 '^package:'
       - uses: actions/upload-artifact@v4
         with:
-          name: FlightSimTajikistan-apk
-          path: FlightSimTajikistan.apk
+          name: flight-apk
+          path: flight.apk
 
   ios:
+    needs: [data, test]
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - uses: actions/download-artifact@v5
+        with:
+          name: geodata
+          path: web/data
+      - run: test -s web/data/world.json && test -s web/data/dem.bin
       - run: npm install
       - run: npm run web
       - run: npx cap add ios
@@ -53,8 +96,9 @@ jobs:
       - run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -qry FlightSimTajikistan.ipa Payload
+          for k in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion; do echo "$k $(/usr/libexec/PlistBuddy -c "Print :$k" Payload/App.app/Info.plist)"; done
+          zip -qry flight.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: FlightSimTajikistan-ipa
-          path: FlightSimTajikistan.ipa
+          name: flight-ipa
+          path: flight.ipa

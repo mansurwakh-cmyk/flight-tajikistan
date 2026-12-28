@@ -88,6 +88,31 @@ function buildingHeight(t, kind, w, d, seed) {
   return [3.5 + r, [13, 16, 28][w * d > 500 ? r : 0], 7 + r * 3, 7 + r, 10 + r * 2, 9 + r * 2][kind];
 }
 
+/* a runway is often mapped as several pieces in one line: join the pieces that are collinear with the longest */
+function joinRunways(list) {
+  const left = [...list], out = [];
+  const len = r => { const k = Math.cos(r.a[1] * D); return Math.hypot((r.b[0] - r.a[0]) * MLON * k, (r.b[1] - r.a[1]) * MLAT); };
+  left.sort((a, b) => len(b) - len(a));
+  while (left.length) {
+    const r = left.shift(), k = Math.cos(r.a[1] * D), L = len(r) || 1;
+    const ux = (r.b[0] - r.a[0]) * MLON * k / L, uy = (r.b[1] - r.a[1]) * MLAT / L;
+    const along = p => (p[0] - r.a[0]) * MLON * k * ux + (p[1] - r.a[1]) * MLAT * uy;
+    const off = p => Math.abs((p[0] - r.a[0]) * MLON * k * uy - (p[1] - r.a[1]) * MLAT * ux);
+    let lo = 0, hi = L, a = r.a, b = r.b;
+    for (let grew = true; grew;) {
+      grew = false;
+      for (let i = left.length - 1; i >= 0; i--) {
+        const s = left[i], u = along(s.a), v = along(s.b);
+        if (off(s.a) > 40 || off(s.b) > 40 || Math.max(u, v) < lo - 150 || Math.min(u, v) > hi + 150) continue;
+        for (const [q, at] of [[s.a, u], [s.b, v]]) { if (at < lo) { lo = at; a = q; } if (at > hi) { hi = at; b = q; } }
+        left.splice(i, 1); grew = true;
+      }
+    }
+    out.push({ a, b, surface: r.surface, width: r.width });
+  }
+  return out;
+}
+
 /* ---------- PNG (8-bit RGB/RGBA, not interlaced): all that the elevation tiles use ---------- */
 function png(buf) {
   if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('not a PNG');
@@ -227,7 +252,7 @@ async function convert(work, out, opts = {}) {
   }
   for (const a of fields) {
     if (world.airports.some(x => Math.hypot((x.lat - a.c[1]) * MLAT, (x.lon - a.c[0]) * MLON * 0.78) < 1500)) continue;
-    const near = runways.filter(r => Math.hypot(((r.a[1] + r.b[1]) / 2 - a.c[1]) * MLAT, ((r.a[0] + r.b[0]) / 2 - a.c[0]) * MLON * 0.78) < 4000);
+    const near = joinRunways(runways.filter(r => Math.hypot(((r.a[1] + r.b[1]) / 2 - a.c[1]) * MLAT, ((r.a[0] + r.b[0]) / 2 - a.c[0]) * MLON * 0.78) < 4000));
     world.airports.push({ n: names(a.t), icao: a.t.icao || '', iata: a.t.iata || '', lat: +a.c[1].toFixed(5), lon: +a.c[0].toFixed(5),
       runways: near.map(r => ({ a: [+r.a[1].toFixed(6), +r.a[0].toFixed(6)], b: [+r.b[1].toFixed(6), +r.b[0].toFixed(6)], surface: r.surface, width: r.width })) });
   }
@@ -288,7 +313,7 @@ function check({ world, dem, area }) {
   return problems;
 }
 
-module.exports = { convert, check, simplify, box, png, enc, ringArea, inside, buildingKind };
+module.exports = { convert, check, simplify, box, png, enc, ringArea, inside, buildingKind, joinRunways };
 if (require.main === module) {
   const [work, out] = process.argv.slice(2);
   convert(work, out).then(res => {

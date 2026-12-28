@@ -7,8 +7,25 @@
 
   /* precomputed natural-looking vector features */
   let vectors = null;
+  /* surveyed vectors (OpenStreetMap): rivers, roads, bridges and every village of the country */
+  function realVectors() {
+    const rw = geo.real;
+    for (const r of rw.rivers) r.hw = r.w * 1.6;
+    const bridges = [];
+    for (const r of rw.roads) if (r.b && r.c <= 2) {
+      const a = r.pts[0], b = r.pts[r.pts.length - 1], len = geo.haversine(a[0], a[1], b[0], b[1]);
+      const lat = (a[0] + b[0]) / 2, lon = (a[1] + b[1]) / 2;
+      if (len > 40 && len < 700 && !bridges.some(x => geo.haversine(x.lat, x.lon, lat, lon) < 400)) bridges.push({ lat, lon, hdg: geo.bearing(a[0], a[1], b[0], b[1]), len });
+    }
+    const surveyedCity = (lat, lon) => rw.cities.some(c => c.count > 500 && geo.haversine(lat, lon, c.lat, c.lon) < c.km * 700);
+    const villages = rw.places.filter(p => p.kind >= 1 && !surveyedCity(p.lat, p.lon)).map((p, i) => ({
+      lat: p.lat, lon: p.lon, n: Math.max(8, Math.min(40, Math.round(p.pop / 120) || (p.kind === 3 ? 9 : p.kind === 2 ? 18 : 30))), roof: geo.hash(i, 77) > 0.6, name: p.name
+    }));
+    return { rivers: rw.rivers, roads: rw.roads, bridges, villages, real: true };
+  }
   function prepVectors() {
-    if (vectors) return vectors;
+    if (vectors && (!geo.real.loaded || vectors.real)) return vectors;
+    if (geo.real.loaded) return (vectors = realVectors());
     const mk = (pts, extra) => { const la = pts.map(p => p[0]), lo = pts.map(p => p[1]); return Object.assign({ pts, box: [Math.min(...la), Math.max(...la), Math.min(...lo), Math.max(...lo)] }, extra); };
     const rivers = geo.rivers.filter(r => r.draw > 0).map(r => mk(geo.meander(r.pts, Math.min(r.w * 0.45, 600), 900), { w: r.draw, id: r.id }));
     const roads = geo.roads.map(r => mk(geo.meander(r, 350, 1500)));
@@ -51,6 +68,7 @@
 
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
   function groundColor(h, slope, lat, lon, mpp, season) {
+    const surveyed = geo.real.loaded; // real farm and forest polygons are painted on top instead of guessed ones
     const wx = lon * geo.MLON * 0.78, wy = lat * geo.MLAT;
     const n1 = geo.noise(wx / 1700, wy / 1700), n2 = geo.noise(wx / 260, wy / 260), n3 = mpp < 40 ? geo.noise(wx / 45, wy / 45) : 0.5;
     const winter = season === 'winter';
@@ -59,8 +77,8 @@
     if (h > 900) c = mix(c, winter ? [126, 112, 92] : [128, 128, 78], Math.min(1, (h - 900) / 700));   // hill grass
     if (h > 2400) c = mix(c, [132, 114, 96], Math.min(1, (h - 2400) / 900));  // high rock
     if (desert) c = [196, 170, 122];
-    if (h > 1000 && h < 2900 && n1 > 0.56 && slope < 0.8 && !desert) c = mix(c, [58, 84, 46], Math.min(1, (n1 - 0.56) * 6) * (n2 > 0.4 ? 0.9 : 0.4)); // forest
-    let farm = h < 1150 && slope < 0.07 && !desert && lat < 42 && lat > 36.2 && geo.noise(wx / 9000 + 5, wy / 9000) > 0.3;
+    if (!surveyed && h > 1000 && h < 2900 && n1 > 0.56 && slope < 0.8 && !desert) c = mix(c, [58, 84, 46], Math.min(1, (n1 - 0.56) * 6) * (n2 > 0.4 ? 0.9 : 0.4)); // forest
+    let farm = !surveyed && h < 1150 && slope < 0.07 && !desert && lat < 42 && lat > 36.2 && geo.noise(wx / 9000 + 5, wy / 9000) > 0.3;
     if (farm) {
       if (mpp < 90) {
         const row = Math.floor(wy / 260), cx = Math.floor((wx + geo.hash(row, 7) * 400) / 430), r = geo.hash(cx, row);
@@ -109,6 +127,7 @@
       const hit = bx => !(bx[1] < b.lat0 - pad || bx[0] > b.lat1 + pad || bx[3] < b.lon0 - pad || bx[2] > b.lon1 + pad);
       const line = (pts, width, color) => { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(X(p[1]), Y(p[0])) : ctx.moveTo(X(p[1]), Y(p[0]))); ctx.stroke(); };
       ctx.lineCap = ctx.lineJoin = 'round';
+      if (vectors.real) return paintSurveyed(ctx, b, { X, Y, k, kx, mppT, hit, line, season, pad });
       for (const r of vectors.rivers) if (hit(r.box)) {
         const w = r.w * k; if (w < 0.25 && r.w < 60) continue;
         line(r.pts, Math.max(1.1, w * 3), 'rgba(176,164,132,0.55)'); line(r.pts, Math.max(0.8, w * 1.6), '#4d7f8c');
@@ -133,6 +152,52 @@
         ctx.fillStyle = 'rgba(150,132,104,0.7)'; ctx.beginPath(); ctx.ellipse(cx, cy, (110 + v.n * 7) * kx, (110 + v.n * 7) * k, 0, 0, 7); ctx.fill();
         for (const h of villageLayout(v)) { ctx.fillStyle = h.tree ? '#4f7038' : v.roof ? '#6d8d80' : '#a9735f'; ctx.fillRect(cx + (h.x - 4) * kx, cy - (h.z + 4) * k, Math.max(1, 9 * kx), Math.max(1, 9 * k)); }
       }
+      paintAirports(ctx, { X, Y, k, kx, hit });
+    }
+
+    /* land use, water, rivers and roads from the survey; detail follows the zoom level of the tile */
+    function paintSurveyed(ctx, b, v) {
+      const { X, Y, k, kx, mppT, hit, line, season, pad } = v, rw = geo.real, winter = season === 'winter';
+      const find = kind => rw.index[kind].find(b.lat0 - pad / 4, b.lat1 + pad / 4, b.lon0 - pad / 4, b.lon1 + pad / 4);
+      const trace = pts => { pts.forEach((p, i) => i ? ctx.lineTo(X(p[1]), Y(p[0])) : ctx.moveTo(X(p[1]), Y(p[0]))); ctx.closePath(); };
+      const big = bx => (bx[1] - bx[0]) * geo.MLAT > mppT * 2.5 || (bx[3] - bx[2]) * geo.MLON * 0.78 > mppT * 2.5;
+      const FILL = winter ? ['#a9a197', '#8d8a86', '#968a6c', '#55624a', '#8d8468', '#eef2f8'] : ['#b3a899', '#97928c', '#7f9447', '#3f5f34', '#6f8f43', '#e8eef7'];
+      for (const x of find('land')) {
+        if (!hit(x.box) || !big(x.box)) continue;
+        ctx.beginPath(); trace(x.pts); ctx.fillStyle = FILL[x.k]; ctx.fill();
+        if (mppT < 14 && (x.k === 0 || x.k === 2 || x.k === 4)) { // texture inside: roofs and yards, or field rows
+          ctx.save(); ctx.clip();
+          const x0 = X(x.box[2]), x1 = X(x.box[3]), y0 = Y(x.box[1]), y1 = Y(x.box[0]), step = (x.k === 0 ? 34 : 70) * k;
+          for (let yy = Math.max(-step, y0); yy < Math.min(ctx.canvas.height, y1) && step > 1.5; yy += step) for (let xx = Math.max(-step, x0); xx < Math.min(ctx.canvas.width, x1); xx += step) {
+            const q = geo.hash((xx * 3 + x.box[0] * 1e4) | 0, (yy * 5 + x.box[2] * 1e4) | 0);
+            if (x.k === 0) { ctx.fillStyle = q < 0.3 ? '#6f8a52' : q < 0.6 ? '#9d8f80' : q < 0.8 ? '#b5654a' : '#c9bfae'; ctx.fillRect(xx + step * 0.1, yy + step * 0.1, step * 0.72, step * 0.72); }
+            else if (q > 0.45) { ctx.fillStyle = q > 0.75 ? 'rgba(196,170,96,0.55)' : 'rgba(60,96,40,0.45)'; ctx.fillRect(xx, yy, step * 0.94, step * 0.94); }
+          }
+          ctx.restore();
+        }
+      }
+      const water = winter ? '#3f6e85' : '#23798f';
+      for (const r of find('rivers')) {
+        if (!hit(r.box) || (mppT > 120 && r.w < 40)) continue;
+        if (r.w >= 40) line(r.pts, Math.max(1.1, r.w * 2.6 * k), 'rgba(176,164,132,0.55)');
+        line(r.pts, Math.max(0.8, r.w * 1.3 * k), water);
+      }
+      for (const w of find('water')) if (hit(w.box) && big(w.box)) { ctx.beginPath(); for (const ring of w.rings) trace(ring); ctx.fillStyle = water; ctx.fill(); }
+      const WIDTH = [20, 15, 11, 8], maxClass = mppT > 200 ? 0 : mppT > 90 ? 1 : mppT > 40 ? 2 : 3;
+      for (const r of find('roads')) {
+        if (r.c > maxClass || r.t || !hit(r.box)) continue;
+        line(r.pts, Math.max(r.c < 2 ? 1 : 0.7, WIDTH[r.c] * k), mppT > 40 ? 'rgba(92,86,80,0.7)' : '#4d4e53');
+      }
+      if (mppT < 90) for (const vl of vectors.villages) {
+        if (!hit([vl.lat - 0.006, vl.lat + 0.006, vl.lon - 0.008, vl.lon + 0.008])) continue;
+        const cx = X(vl.lon), cy = Y(vl.lat);
+        ctx.fillStyle = 'rgba(150,132,104,0.55)'; ctx.beginPath(); ctx.ellipse(cx, cy, (110 + vl.n * 7) * kx, (110 + vl.n * 7) * k, 0, 0, 7); ctx.fill();
+        for (const h of villageLayout(vl)) { ctx.fillStyle = h.tree ? '#4f7038' : vl.roof ? '#6d8d80' : '#a9735f'; ctx.fillRect(cx + (h.x - 4) * kx, cy - (h.z + 4) * k, Math.max(1, 9 * kx), Math.max(1, 9 * k)); }
+      }
+      paintAirports(ctx, v);
+    }
+    function paintAirports(ctx, v) {
+      const { X, Y, k, kx, hit } = v;
       for (const a of geo.airports) if (hit([a.lat - 0.04, a.lat + 0.04, a.lon - 0.05, a.lon + 0.05])) {
         ctx.save(); ctx.translate(X(a.lon), Y(a.lat)); ctx.scale(kx, k); ctx.rotate(a.hdg * D);
         ctx.fillStyle = a.type === 'fiction' ? '#8d8362' : '#86836c'; ctx.fillRect(-170, -a.len / 2 - 120, 520, a.len + 240);

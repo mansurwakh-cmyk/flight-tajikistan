@@ -5,7 +5,7 @@ let failed = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
-  const srv = spawn('node', [path.join(__dirname, '../server/server.js')], { env: { ...process.env, PORT } });
+  const srv = spawn('node', [path.join(__dirname, '../server/server.js')], { env: { ...process.env, PORT, DATA_DIR: fs.mkdtempSync(path.join(require('os').tmpdir(), 'fstui-')) } });
   await sleep(500);
   const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const errors = [];
@@ -31,7 +31,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
 
   ok(await page.locator('.menu button').count() === 11, 'main menu has 11 entries');
-  ok((await page.locator('#screen .brand').innerText()).includes('2.00'), 'logo block shows version 2.00');
+  ok((await page.locator('#screen .brand').innerText()).includes('3.00'), 'logo block shows version 3.00');
 
   /* map + search */
   await click('ХАРИТАИ ҶАҲОН'); await page.click('#mapTj'); await sleep(400); await shot('02-map');
@@ -208,20 +208,55 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.reload(); await page.waitForSelector('.menu', { timeout: 60000 });
   ok(await ev(() => FST.app.getSave().mansur.name === 'Mansur Sky' && FST.app.getSave().lz.length === 1), 'save survives reload');
 
+  /* a save written by version 2.00 (no account fields) opens in 3.00 with nothing lost */
+  const kept = await ev(() => localStorage.getItem('fst-save-v1'));
+  await ev(() => localStorage.setItem('fst-save-v1', JSON.stringify({ v: 1, money: 4242, xp: 900, owned: ['dhc6', 'a320'], rented: [], selected: 'a320', airline: 'mansur', rep: 61, mansur: { name: 'Mansur Air', price: 110 }, missions: ['first'], ach: [], history: [], flights: 7, lz: [], friends: ['Old friend'], settings: { lang: 'tj' }, mp: { name: 'Old', room: 'tj', url: '' }, plan: { from: 'DYU', to: 'LBD', mode: 'free' } })));
+  await page.reload(); await page.waitForSelector('.menu', { timeout: 60000 });
+  ok(await ev(() => { const s = FST.app.getSave(); return s.money === 4242 && s.flights === 7 && s.owned.includes('a320') && s.missions[0] === 'first' && s.mansur.price === 110 && s.plan.to === 'LBD' && s.mp.name === 'Old' && s.mp.token === '' && s.settings.sens === 1; }), 'version 2.00 save is read in full');
+  await page.evaluate(k => localStorage.setItem('fst-save-v1', k), kept); await page.reload(); await page.waitForSelector('.menu', { timeout: 60000 });
+
   /* languages */
   for (const [l, word] of [['ru', 'ЛЕТЕТЬ'], ['en', 'FLY NOW'], ['tj', 'ПАРВОЗ']]) { await page.locator('.menu button', { hasText: '⚙︎' }).click(); await page.locator('#screen select').first().selectOption(l); await page.locator('header button').first().click(); ok((await page.locator('.menu').innerText()).includes(word), 'language ' + l); }
 
   /* multiplayer with two real clients */
   const p2 = await open();
-  for (const [p, n] of [[page, 'Alisher'], [p2, 'Madina']]) { await p.locator('.menu button', { hasText: 'МУЛТИПЛЕЕР' }).click(); await p.locator('#screen input').first().fill(n); await p.locator('#screen input').first().blur(); await p.locator('#screen button', { hasText: 'Пайваст' }).click(); await sleep(600); }
-  ok(await ev(() => FST.net.status === 'online' && [...FST.net.players.values()].some(x => x.name === 'Madina')), 'two clients see each other');
-  await p2.locator('#screen input').last().fill('Салом!'); await p2.locator('#screen button', { hasText: 'Фиристодан' }).click(); await sleep(500);
+  for (const [p, n] of [[page, 'Alisher'], [p2, 'Madina']]) {
+    await p.locator('.menu button', { hasText: 'МУЛТИПЛЕЕР' }).click();
+    await p.locator('#screen input').nth(1).fill(n); await p.locator('#screen input[type=password]').fill('parol-' + n);
+    await p.locator('#screen button', { hasText: 'Қайди нав' }).click(); await sleep(900);
+  }
+  ok(await ev(() => FST.net.status === 'online' && FST.net.account.name === 'Alisher' && [...FST.net.players.values()].some(x => x.name === 'Madina')), 'two registered players see each other');
+  await p2.locator('.chat + .row input').fill('Салом!'); await p2.locator('#screen button', { hasText: 'Фиристодан' }).click(); await sleep(500);
   ok(await ev(() => FST.net.chat.some(c => c.text === 'Салом!')), 'chat delivered');
+
+  /* friends, shared airline, cloud save — through the screen */
+  await page.locator('input[placeholder="Номи дӯст"]').fill('Madina'); await page.locator('input[placeholder="Номи дӯст"] >> xpath=ancestor::div[contains(@class,"row")][1]//button').click(); await sleep(400);
+  await p2.evaluate(() => document.activeElement.blur()); await sleep(200); await p2.locator('#screen button', { hasText: 'Қабул' }).click(); await sleep(500);
+  ok(await ev(() => FST.net.friends.length === 1 && FST.net.friends[0].online), 'friend request accepted');
+  const field = (p, label) => p.locator('#screen label', { hasText: label }).locator('xpath=following-sibling::input');
+  await page.evaluate(() => document.activeElement.blur()); await field(page, 'Номи ширкат').fill('Pamir Wings'); await field(page, 'Рамз (2–3 ҳарф)').fill('PW'); await page.locator('#screen button', { hasText: 'Сохтан' }).click(); await sleep(500);
+  const code = await ev(() => FST.net.company && FST.net.company.invite); ok(!!code, 'shared airline created from the screen');
+  await field(p2, 'Рамзи даъват').fill(code); await p2.locator('#screen button', { hasText: 'Ҳамроҳ шудан' }).click(); await sleep(500);
+  await page.evaluate(() => document.activeElement.blur()); await page.locator('#screen button', { hasText: 'Илова кардани хатсайр' }).click(); await sleep(500);
+  ok(await ev(() => FST.net.company.members.length === 2 && FST.net.company.routes.length === 1), 'partner joined and a route is shared');
+  await page.locator('#screen button', { hasText: 'Бор кардан ба сервер' }).click(); await sleep(400);
+  ok(await ev(async () => (await FST.net.request('save_get')).data.mansur.name === 'Mansur Sky'), 'save uploaded to the server');
+  await shot('12-account');
   await p2.evaluate(() => { const g = FST.geo.airports; FST.app.launch({ from: g[0], to: g[2], ac: 'b738', airborne: true, pax: 0, payload: 0 }); }); await sleep(1200);
   ok(await ev(() => [...FST.net.players.values()].some(x => x.lat > 30)), 'live aircraft position received');
   await shot('13-multiplayer');
+
+  /* a completed flight reaches the shared airline */
+  await p2.evaluate(() => { const s = FST.flight.s; s.time = 3000; s.distance = 270000; s.bounces = 0; FST.flight.info.landed = { fpm: 150, runway: true, fromThreshold: 420, offset: 1, crab: 0.5, xwind: 2, g: 1.2, bank: 0, ias: 60, vref: 60 }; FST.app.landed(FST.geo.airports[2]); }); await sleep(800);
+  ok(await ev(() => FST.net.company.flights === 1 && FST.net.company.km === 270), 'landing is reported to the shared airline');
+
+  /* cloud save back onto the device */
+  await ev(() => { FST.app.getSave().money = 1; FST.app.persist(); document.activeElement.blur(); FST.app.show('multi'); });
+  const down = page.locator('#screen button', { hasText: 'Аз сервер гирифтан' }); await down.click();
+  await Promise.all([page.waitForNavigation(), page.locator('#screen button', { hasText: 'боз ламс кунед' }).click()]); await page.waitForSelector('.menu', { timeout: 60000 });
+  ok(await ev(() => FST.app.getSave().money > 1 && FST.app.getSave().mp.account === 'Alisher' && JSON.parse(localStorage.getItem('fst-save-v1-backup')).money === 1), 'downloaded save replaces progress, old one is backed up');
   srv.kill(); await sleep(800);
-  ok(await ev(() => FST.net.status === 'offline'), 'server stopped → OFFLINE shown');
+  ok(await p2.evaluate(() => FST.net.status === 'offline'), 'server stopped → OFFLINE shown');
 
   ok(errors.length === 0, 'no JavaScript errors ' + [...new Set(errors)].slice(0, 6).join(' | '));
   await browser.close(); srv.kill();

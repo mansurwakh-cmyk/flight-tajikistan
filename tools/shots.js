@@ -2,7 +2,7 @@
 // Run after `npm run web`:  node tools/shots.js [name-filter]
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.resolve('www'), OUT = path.resolve('shots');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json', '.bin': 'application/octet-stream' };
 const log = [], say = m => { console.log(m); log.push(m); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
