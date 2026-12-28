@@ -44,10 +44,22 @@ async function diagnose(ctx, page, name) {
     const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, deviceScaleFactor: 1 });
     const page = await ctx.newPage(); page.setDefaultTimeout(120000);
     page.on('pageerror', e => say(`[${sc.name}] pageerror: ${e.message}`));
-    page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') say(`[${sc.name}] console ${m.type()}: ${m.text().slice(0, 300)}`); });
+    page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') say(`[${sc.name}] console ${m.type()}: ${m.text().slice(0, 1400)}`); });
     await page.route('**/s3.amazonaws.com/**', r => r.abort());
     try {
       if (sc.save) await page.addInitScript(s => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('fst-save-v1', s); sessionStorage.setItem('seeded', '1'); } }, JSON.stringify(sc.save));
+      if (process.env.DIAG) await page.addInitScript(() => { // which shader programs are slow to link
+        const P = WebGL2RenderingContext.prototype, src = new WeakMap(), parts = new WeakMap(), done = new WeakSet(), source = P.shaderSource, attach = P.attachShader, get = P.getProgramParameter;
+        let n = 0;
+        P.shaderSource = function (s, t) { src.set(s, t); return source.call(this, s, t); };
+        P.attachShader = function (p, s) { if (!parts.has(p)) parts.set(p, []); parts.get(p).push(src.get(s) || ''); return attach.call(this, p, s); };
+        P.getProgramParameter = function (p, what) {
+          const t = performance.now(), r = get.call(this, p, what), ms = performance.now() - t;
+          if (what === this.LINK_STATUS && !done.has(p)) { done.add(p); n++; const [v, f] = parts.get(p) || ['', ''], defs = x => x.split('\n').filter(l => l.startsWith('#define')).map(l => l.slice(8)).join(' ').slice(0, 500);
+            if (ms > 700) console.warn(`link #${n} took ${(ms / 1000).toFixed(1)} s, vertex ${v.length}, fragment ${f.length} chars; uniforms ${(f.match(/uniform [^;]+;/g) || []).slice(0, 12).join(' ')} | ${defs(f)}`); }
+          return r;
+        };
+      });
       const t0 = Date.now();
       await page.goto('http://localhost:8099/');
       if (process.env.DIAG) await diagnose(ctx, page, sc.name);
