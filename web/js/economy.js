@@ -1,0 +1,127 @@
+/* economy.js — the money rules, used twice: by the game, and by the server to check every transaction.
+   apply() changes the state only when the whole transaction is valid. */
+(function (G) {
+  'use strict';
+  const F = G.FST = G.FST || {};
+  const baseFare = km => 30 + km * 0.11;
+  const demand = (s, toId) => Math.max(0.15, Math.min(1, 1.25 - s.mansur.price / 200 + (s.rep - 50) / 200 + (s.mansur.terminals[toId] || 0) * 0.05));
+  const fuelFor = (spec, km) => spec.tsfc * spec.thrust * (spec.prop ? 0.55 : 0.2) * (km * 1000 / spec.cruise + 600);
+  const condition = (s, id) => (s.condition[id] == null ? 100 : s.condition[id]);
+  const serviceCost = (s, spec) => Math.round(spec.price * 0.00001 * (100 - condition(s, spec.id)));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, Number.isFinite(+v) ? +v : a));
+  const STAFF = { pilots: 50000, crew: 20000 }, TERMINAL = 400000;
+
+  function flightEconomy(s, spec, km, pax, fuelKg, toId) {
+    const revenue = pax * baseFare(km) * s.mansur.price / 100, fuel = fuelKg * 0.9;
+    const salaries = 600 + s.mansur.crew * 150, fees = spec.mtow / 1000 * 8 * (1 - (s.mansur.terminals[toId] || 0) * 0.05);
+    return { revenue, fuel, salaries, fees, profit: revenue - fuel - salaries - fees };
+  }
+
+  const fresh = () => ({ money: 12000000, xp: 0, rep: 50, owned: ['dhc6'], rented: [], condition: {}, missions: [], ach: [], flights: 0, minutes: 0, km: 0,
+    mansur: { price: 100, pilots: 1, crew: 2, routes: [], terminals: {} } });
+  /* only the economic part of a save */
+  const pick = s => {
+    const out = {}; for (const k of ['money', 'xp', 'rep', 'owned', 'rented', 'condition', 'missions', 'ach', 'flights', 'minutes', 'km']) out[k] = s[k];
+    out.mansur = {}; for (const k of ['price', 'pilots', 'crew', 'routes', 'terminals']) out.mansur[k] = s.mansur[k];
+    return JSON.parse(JSON.stringify(out));
+  };
+  const put = (save, state) => { const c = JSON.parse(JSON.stringify(state)), m = c.mansur; delete c.mansur; Object.assign(save, c); Object.assign(save.mansur, m); };
+
+  /* env: { aircraft(id), airport(id), missions, achievements, haversine(lat, lon, lat, lon) in metres } */
+  const RULES = {
+    buy(s, tx, env) {
+      const a = env.aircraft(tx.ac); if (!a || a.hidden) return 'unknownAircraft'; if (s.owned.includes(a.id)) return 'alreadyOwned'; if (s.money < a.price) return 'noMoney';
+      s.money -= a.price; s.owned.push(a.id); s.rented = s.rented.filter(x => x !== a.id);
+    },
+    sell(s, tx, env) {
+      const a = env.aircraft(tx.ac); if (!a || !s.owned.includes(a.id)) return 'notOwned';
+      s.owned = s.owned.filter(x => x !== a.id); s.money += a.price * 0.7;
+    },
+    rent(s, tx, env) {
+      const a = env.aircraft(tx.ac); if (!a || a.hidden) return 'unknownAircraft'; if (s.owned.includes(a.id) || s.rented.includes(a.id)) return 'alreadyOwned';
+      const c = a.price * 0.0009; if (s.money < c) return 'noMoney'; s.money -= c; s.rented.push(a.id);
+    },
+    service(s, tx, env) {
+      const a = env.aircraft(tx.ac); if (!a || !s.owned.includes(a.id)) return 'notOwned';
+      const c = serviceCost(s, a); if (s.money < c) return 'noMoney'; s.money -= c; delete s.condition[a.id];
+    },
+    hire(s, tx) {
+      const c = STAFF[tx.role]; if (!c || s.mansur[tx.role] >= 99) return 'badRequest'; if (s.money < c) return 'noMoney'; s.money -= c; s.mansur[tx.role]++;
+    },
+    fire(s, tx) { if (!STAFF[tx.role] || !(s.mansur[tx.role] > 0)) return 'badRequest'; s.mansur[tx.role]--; },
+    terminal(s, tx, env) {
+      if (!env.airport(tx.airport)) return 'badRequest'; const lv = s.mansur.terminals[tx.airport] || 0;
+      if (lv >= 5) return 'badRequest'; if (s.money < TERMINAL) return 'noMoney';
+      s.money -= TERMINAL; s.mansur.terminals[tx.airport] = lv + 1; s.rep = Math.min(100, s.rep + 1);
+    },
+    /* one day of the Mansur Air schedule */
+    day(s, tx, env) {
+      if (!Array.isArray(tx.routes) || !tx.routes.length || tx.routes.length > 40 || !(tx.price >= 60 && tx.price <= 180)) return 'badRequest';
+      const seen = new Set(), routes = [];
+      for (const r of tx.routes) {
+        const spec = env.aircraft(r.ac), a = env.airport(r.from), b = env.airport(r.to), n = r.n || 1;
+        if (!spec || !a || !b || a === b || !(n === 1 || n === 2 || n === 3) || seen.has(r.ac)) return 'badRequest';
+        seen.add(r.ac); routes.push({ from: a.id, to: b.id, ac: spec.id, n });
+      }
+      const m = s.mansur; m.price = +tx.price; m.routes = routes;
+      let total = 0, flown = 0;
+      for (const r of routes) {
+        const spec = env.aircraft(r.ac); if (!s.owned.includes(r.ac) || flown + r.n > m.pilots * 2) continue;
+        if (m.crew < Math.ceil(spec.seats / 50) || condition(s, r.ac) < 30) continue; // no crew, or grounded until serviced
+        const a = env.airport(r.from), b = env.airport(r.to), km = env.haversine(a.lat, a.lon, b.lat, b.lon) / 1000;
+        if (km > spec.range) continue;
+        const e = flightEconomy(s, spec, km, Math.round(spec.seats * demand(s, b.id)), fuelFor(spec, km), b.id);
+        total += (e.revenue - e.fuel - e.fees) * r.n; flown += r.n; s.condition[r.ac] = Math.max(0, condition(s, r.ac) - 4 * r.n);
+      }
+      total -= m.pilots * 900 + m.crew * 300; s.money += total; if (flown) s.rep = Math.min(100, s.rep + 0.3 * flown);
+      return { info: { total, flown } };
+    },
+    /* a finished flight. Everything that earns money is recomputed here from the facts of the flight. */
+    flight(s, tx, env) {
+      const spec = env.aircraft(tx.ac); if (!spec) return 'unknownAircraft';
+      const a = env.airport(tx.from), b = env.airport(tx.to), own = id => /^U[A-Z0-9]{1,6}$/.test(id); // U…: a landing zone the player marked
+      if (!(a || own(tx.from)) || !(b || own(tx.to))) return 'badRequest';
+      const minutes = +tx.minutes, km = +tx.km;
+      if (!(minutes > 0.2 && minutes < 1500) || !(km >= 0 && km < 20000) || km > minutes * spec.cruise * 0.09 + 25) return 'badFlight';
+      const at = tx.at ? String(tx.at) : null, onDest = at === tx.to && !!tx.runway, fpm = clamp(tx.fpm, 0, 5000);
+      const score = clamp(tx.score, 0, 100), violations = Math.round(clamp(tx.violations, 0, 50));
+      if (tx.biz && !s.owned.includes(spec.id) && !s.rented.includes(spec.id)) return 'notOwned';
+      s.flights++; s.minutes += minutes; s.km += km;
+      if (s.owned.includes(spec.id)) s.condition[spec.id] = Math.max(0, condition(s, spec.id) - 3 - Math.max(0, fpm - 250) / 30);
+      if (tx.runway) s.xp += Math.round(20 + km * 0.3 + score * 0.4);
+      let sat = 90 - Math.max(0, fpm - 180) / 8 - Math.max(0, clamp(tx.maxG, 0, 9) - 1.4) * 40 - Math.max(0, clamp(tx.maxBank, 0, 180) - 30) - violations * 10 - (onDest ? 0 : 40) + Math.min(10, s.mansur.crew * 2) - Math.max(0, s.mansur.price - 120) / 4;
+      if (tx.beltsInTurb === false) sat -= 8; // turbulence with the seat-belt sign off
+      sat = Math.round(Math.max(0, Math.min(100, sat)));
+      const info = { sat, onDest };
+      if (tx.biz) {
+        const route = a && b ? env.haversine(a.lat, a.lon, b.lat, b.lon) / 1000 : km;
+        const paidKm = Math.min(km, route * 1.2 + 30); // circling does not sell longer tickets
+        const pax = onDest ? Math.round(clamp(tx.pax, 0, spec.seats)) : 0;
+        const fuel = clamp(tx.fuel, fuelFor(spec, paidKm) * 0.3, spec.fuelMax * 3);
+        info.eco = flightEconomy(s, spec, paidKm, pax, fuel, tx.to);
+        s.money += info.eco.profit; s.rep = Math.max(0, Math.min(100, s.rep + (sat - 65) / 10 - violations * 2));
+        s.rented = s.rented.filter(x => x !== spec.id);
+      } else if (violations) s.rep = Math.max(0, s.rep - 2 * violations);
+      const m = tx.mission && env.missions.find(x => x.id === tx.mission);
+      if (m) {
+        info.mission = onDest && m.from === tx.from && m.to === tx.to && m.ac === spec.id && (!m.way || tx.way >= m.way.length) && (!m.climb || tx.climb >= m.climb) && minutes >= 2;
+        if (info.mission && !s.missions.includes(m.id)) { s.missions.push(m.id); s.money += m.reward; s.xp += m.xp; info.reward = m.reward; info.xp = m.xp; }
+      }
+      return { info };
+    },
+    crash(s, tx, env) {
+      const spec = env.aircraft(tx.ac); if (!spec) return 'unknownAircraft';
+      if (tx.biz) { s.rep = Math.max(0, s.rep - 10); s.money -= spec.price * 0.002; s.rented = s.rented.filter(x => x !== spec.id); }
+    },
+    ach(s, tx, env) { if (!Object.prototype.hasOwnProperty.call(env.achievements, tx.id) || s.ach.includes(tx.id)) return 'badRequest'; s.ach.push(tx.id); s.xp += 50; }
+  };
+
+  function apply(state, tx, env) {
+    if (!tx || !Object.prototype.hasOwnProperty.call(RULES, tx.t)) return { error: 'badRequest' };
+    const r = RULES[tx.t](state, tx, env);
+    return typeof r === 'string' ? { error: r } : { ok: true, info: r && r.info };
+  }
+
+  F.economy = { apply, fresh, pick, put, fuelFor, demand, baseFare, flightEconomy, serviceCost, STAFF, TERMINAL };
+  if (typeof module !== 'undefined') module.exports = F.economy;
+})(typeof window !== 'undefined' ? window : globalThis);
