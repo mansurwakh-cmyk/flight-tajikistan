@@ -10,9 +10,10 @@ const srv = http.createServer((q, r) => {
 const without = edit => async page => page.route('**/data/world.json', async route => { const w = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/world.json'))); edit(w); await route.fulfill({ contentType: 'application/json', body: JSON.stringify(w) }); });
 const VARIANTS = {
   'no-map-data': page => page.route('**/data/world.json', r => r.fulfill({ status: 404 })),
-  'no-buildings': page => page.route('**/data/buildings/**', r => r.fulfill({ status: 404 })),
-  'no-lakes': without(w => { w.water = []; }),
-  'no-villages': without(w => { w.places = []; })
+  'no-land': without(w => { w.land = []; }),
+  'no-roads-rivers': without(w => { w.roads = []; w.rivers = []; }),
+  'no-elevation': without(w => { w.dem = null; }),
+  'software-canvas': page => page.addInitScript(() => { for (const C of [HTMLCanvasElement, OffscreenCanvas]) { const get = C.prototype.getContext; C.prototype.getContext = function (type, a) { return get.call(this, type, type === '2d' ? Object.assign({ willReadFrequently: true }, a) : a); }; } })
 };
 (async () => {
   srv.listen(8099);
