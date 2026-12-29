@@ -38,6 +38,10 @@ module.exports = [
     for (const v of ['engine', 'gear', 'cockpit', 'cabin']) { await room(p, sleep, null, v); await shot('b738-' + v); }
     for (const [ac, al] of [['a388', 'uae'], ['b744', 'dlh'], ['b789', 'uzb'], ['a359', 'qtr'], ['atr72', 'mansur'], ['dhc6', 'tajik'], ['q400', 'mansur'], ['e195', 'klm'], ['b77w', 'thy'], ['a319', 's7']]) { await room(p, sleep, ac, 'orbit', al); await shot(ac); }
     await room(p, sleep, 'b38m', 'left', 'fdb'); await shot('b38m-side'); await room(p, sleep, 'a321', 'front', 'kzr'); await shot('a321-front'); } },
+  { name: 'somon', async run(p, shot, sleep) {
+    for (const ac of ['b738', 'b739', 'b38m']) { await room(p, sleep, ac, 'left', 'somon'); await shot(ac + '-left'); }
+    await room(p, sleep, 'b738', 'orbit', 'somon'); await shot('orbit'); await room(p, sleep, null, 'right'); await shot('right');
+    await room(p, sleep, null, 'front'); await shot('front'); await room(p, sleep, null, 'engine'); await shot('engine'); await room(p, sleep, null, 'rear'); await shot('rear'); } },
   { name: 'airport', async run(p, shot, sleep) { await launch(p, { from: 'DYU', to: 'KQT', ac: 'a320', start: 'gate' }); await settle(p, sleep, 12000); await shot('gate-chase');
     for (const c of ['orbit', 'tower', 'cockpit', 'cabin']) { await cam(p, c); await settle(p, sleep, 4000); await shot(c); } } },
   { name: 'runway', async run(p, shot, sleep) { await launch(p, { from: 'DYU', to: 'LBD', ac: 'b738', start: 'runway' }); await settle(p, sleep, 9000); await shot('chase');

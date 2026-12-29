@@ -6,9 +6,9 @@
   F.addStrings({
     showroom: T('ТОЛОРИ ҲАВОПАЙМОҲО', 'АНГАР САМОЛЁТОВ', 'AIRCRAFT SHOWROOM'), manage: T('ИДОРАИ ШИРКАТ', 'УПРАВЛЕНИЕ КОМПАНИЕЙ', 'AIRLINE MANAGEMENT'), missionsM: T('МИССИЯҲО', 'МИССИИ', 'MISSIONS'), profileM: T('ПРОФИЛ', 'ПРОФИЛЬ', 'PROFILE'),
     version: T('Версияи', 'Версия', 'Version'), about: T('Дар бораи бозӣ', 'Об игре', 'About'),
-    aboutText: T('Симулятори парвоз бо харитаи Тоҷикистон. Номи ширкатҳо воқеӣ аст, вале ҳама рамзҳо ва рангҳои ҳавопаймоҳо дар ин бозӣ тарҳи аслии хаёлӣ мебошанд. Шакли ҳавопаймоҳо ва нишондиҳандаҳо тақрибӣ мебошанд.',
-      'Авиасимулятор с картой Таджикистана. Названия авиакомпаний настоящие, но все эмблемы и окраски в игре — оригинальные вымышленные. Формы и характеристики самолётов приближённые.',
-      'A flight simulator set over Tajikistan. Airline names are real; every emblem and livery in the game is an original fictional design. Aircraft shapes and figures are approximate.'),
+    aboutText: T('Симулятори парвоз бо харитаи Тоҷикистон. Номи ширкатҳо воқеӣ аст. Рамзҳо ва рангҳои ҳавопаймоҳо тарҳи хаёлӣ мебошанд, ба ҷуз ранги Somon Air, ки аз рӯи расми намунавӣ кашида шудааст (маводи расмии ширкат нест). Шакли ҳавопаймоҳо ва нишондиҳандаҳо тақрибӣ мебошанд.',
+      'Авиасимулятор с картой Таджикистана. Названия авиакомпаний настоящие. Эмблемы и окраски вымышленные, кроме окраски Somon Air: она нарисована по картинке-образцу (это не официальный материал компании). Формы и характеристики самолётов приближённые.',
+      'A flight simulator set over Tajikistan. Airline names are real. Emblems and liveries are invented, except the Somon Air paint, which is drawn after a reference picture (it is not an official company asset). Aircraft shapes and figures are approximate.'),
     preview: T('Намоиш', 'Обзор', 'Preview'), customize: T('Ранг ва тарҳ', 'Окраска', 'Customise'), maker: T('Истеҳсолкунанда', 'Производитель', 'Manufacturer'), paxCap: T('Мусофирон', 'Пассажиры', 'Passengers'), maxRange: T('Масофаи парвоз', 'Дальность', 'Range'),
     cruiseSpd: T('Суръати крейсерӣ', 'Крейсерская скорость', 'Cruise speed'), maxAlt: T('Баландии максималӣ', 'Потолок', 'Max altitude'), fuelCap: T('Ғунҷоиши сӯзишворӣ', 'Запас топлива', 'Fuel capacity'), buyPrice: T('Нарх', 'Цена', 'Price'), status: T('Ҳолат', 'Статус', 'Status'),
     notOwned: T('Харида нашудааст', 'Не куплен', 'Not owned'), runway: T('Хати парвоз', 'Полоса', 'Runway'), condition: T('Ҳолати техникӣ', 'Техсостояние', 'Condition'),
@@ -24,6 +24,7 @@
   const category = a => a.maker === 'Boeing' ? 'boeing' : a.maker === 'Airbus' ? 'airbus' : 'regional';
   const PREFIX = { TJ: 'EY-', UZ: 'UK', TR: 'TC-', AE: 'A6-', QA: 'A7-', DE: 'D-A', GB: 'G-', FR: 'F-G', SG: '9V-', RU: 'RA-', KZ: 'P4-', CN: 'B-', KR: 'HL-', SA: 'HZ-', NL: 'PH-' };
   function regFor(al, acId) {
+    const own = al.id === 'somon' && F.SOMON_FLEET.find(x => x.ac === acId); if (own) return own.reg;
     let h = 2166136261; for (const c of al.id + acId) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
     let s = ''; for (let i = 0; i < 3; i++) { s += 'ABCDEFGHJKLMNPRSTUVWXYZ'[h % 23]; h = Math.floor(h / 23); }
     return (PREFIX[al.cc] || 'EY-') + s;
@@ -68,9 +69,11 @@
       if (key !== sr.shown || !F.showroom.active) { sr.shown = key; F.showroom.show(a.id, lv, save().settings.quality); }
 
       const list = h('div', { class: 'sr-list' });
+      list.append(h('small', {}, 'SOMON AIR'));
+      for (const f of F.SOMON_FLEET) list.append(btn((save().owned.includes(f.ac) ? '★ ' : '') + F.getAircraft(f.ac).name.replace('Boeing ', '') + ' · ' + f.reg, () => { sr.id = f.ac; sr.airline = 'somon'; sr.draft = null; rerender(); }, sr.airline === 'somon' && f.ac === a.id ? 'on somon' : 'somon'));
       for (const cat of ['boeing', 'airbus', 'regional']) {
         list.append(h('small', {}, t('cat_' + cat)));
-        for (const x of F.aircraft.filter(x => category(x) === cat && (!x.hidden || save().owned.includes(x.id)))) list.append(btn((save().owned.includes(x.id) ? '★ ' : '') + x.name.replace(/^(Boeing|Airbus) /, ''), () => { sr.id = x.id; sr.draft = null; rerender(); }, x.id === a.id ? 'on' : ''));
+        for (const x of F.aircraft.filter(x => category(x) === cat && (!x.hidden || save().owned.includes(x.id)))) list.append(btn((save().owned.includes(x.id) ? '★ ' : '') + x.name.replace(/^(Boeing|Airbus) /, ''), () => { sr.id = x.id; sr.airline = null; sr.draft = null; rerender(); }, x.id === a.id && sr.airline !== 'somon' ? 'on' : ''));
       }
       setTimeout(() => { const on = list.querySelector('.on'); if (on) list.scrollTop = on.offsetTop - list.clientHeight / 2; }, 0);
       const views = h('div', { class: 'sr-views' }, F.showroom.VIEWS.map(v => btn(t('v_' + v), () => { F.showroom.view(v); markView(views, v); }, F.showroom.current() === v ? 'on' : '')));
@@ -79,7 +82,7 @@
       const info = h('div', { class: 'sr-info panel2' }, h('h2', {}, a.name),
         h('table', {}, row('maker', a.maker), row('paxCap', String(a.seats)), row('maxRange', a.range.toLocaleString('en-US') + ' km'), row('cruiseSpd', Math.round(a.cruise * 3.6) + ' km/h'), row('maxAlt', a.ceil.toLocaleString('en-US') + ' m'),
           row('fuelCap', a.fuelMax.toLocaleString('en-US') + ' kg'), row('runway', '≥ ' + a.minRwy + ' m'), row('buyPrice', money(a.price)), row('status', own ? t('own') : rented ? t('rented') : t('notOwned')), own ? row('condition', Math.round(condition(a.id)) + '%') : null),
-        h('div', { class: 'row' }, btn('▶ ' + t('preview'), startPreview), btn(sel ? '✓ ' + t('selected') : t('select'), () => { save().selected = a.id; persist(); rerender(); }, sel ? 'on' : ''),
+        h('div', { class: 'row' }, btn('▶ ' + t('preview'), startPreview), btn(sel && (sr.airline !== 'somon' || (save().paint[a.id] || {}).airline === 'somon') ? '✓ ' + t('selected') : t('select'), () => { save().selected = a.id; if (sr.airline === 'somon') save().paint[a.id] = { airline: 'somon' }; persist(); rerender(); }, sel && (sr.airline !== 'somon' || (save().paint[a.id] || {}).airline === 'somon') ? 'on' : ''),
           own ? btn(t('sell') + ' ' + money(a.price * 0.7), () => { tx({ t: 'sell', ac: a.id }); rerender(); })
             : btn(t('buy'), () => { tx({ t: 'buy', ac: a.id }); rerender(); }, 'gold', a.hidden),
           !own && !rented ? btn(t('rent') + ' ' + money(a.price * 0.0009), () => api.rent(a)) : null,

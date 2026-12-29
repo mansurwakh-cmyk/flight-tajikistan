@@ -116,7 +116,7 @@
     sign(airport.name[F.lang].toUpperCase(), -31, 4.6, -17.9 + 0.1, 9, '#0f3f2e', false);
     /* departures board inside the hall */
     boardTex = new B.DynamicTexture('tboard', { width: 768, height: 384 }, scene, true);
-    flat(boardTex, 6.4, 3.2, -7.5, 4.1, 2.2, 0); flat(boardTex, 6.4, 3.2, 8, 4.1, -2, PI); boardT = 0;
+    flat(boardTex, 6.4, 3.2, 35.9, 3.8, -5, PI / 2); flat(boardTex, 6.4, 3.2, -16, 3.8, -17.85, PI); boardT = 0;
     /* suitcases on the belts */
     bagPool = [];
     bagMesh = box(0.46, 0.3, 0.62, '#8a2f2a', 0, -10, 0);

@@ -1,5 +1,6 @@
-/* airlines.js — airline list, liveries and emblems. Names are real companies; every emblem and paint scheme
-   here is an original fictional design, not the company's logo or livery. */
+/* airlines.js — airline list, liveries and emblems. Names are real companies. The emblems are original
+   designs, not company logos. The paint schemes are invented too, except Somon Air's, which is drawn in
+   code after a reference picture supplied by the developer (it is not an official asset). */
 (function (G) {
   'use strict';
   const F = G.FST = G.FST || {};
@@ -14,7 +15,7 @@
   const al = (id, name, code, cc, c1, c2, shape, style, tail, fleet) => ({ id, name, code, cc, c1, c2, shape, style, tail, fleet: fleet.split(' ') });
   F.airlines = [
     al('mansur', 'Mansur Air', 'MA', 'TJ', '#0f7a5a', '#e8b93c', 'mountain', 'sweep', 'peaks', 'dhc6 atr72 b738 a320'),
-    al('somon', 'Somon Air', 'SZ', 'TJ', '#1457a8', '#d9a441', 'wing', 'wave', 'emblem', 'b737 b738 b739 b38m'),
+    al('somon', 'Somon Air', 'SZ', 'TJ', '#0d8a47', '#d9a441', 'wing', 'somon', 'somon', 'b737 b738 b739 b38m'),
     al('tajik', 'Tajik Air', '7J', 'TJ', '#c8102e', '#0a7d3b', 'sun', 'stripe', 'bands', 'dhc6 b737 b738 b38m'),
     al('uzb', 'Uzbekistan Airways', 'HY', 'UZ', '#1d6fb8', '#2bb673', 'wave', 'stripe', 'emblem', 'a320 a20n a321 b789 atr72'),
     al('qanot', 'Qanot Sharq', 'HH', 'UZ', '#0b8f9c', '#f29a1f', 'ring', 'belly', 'fade', 'a320 a20n a321 a333'),
@@ -38,6 +39,8 @@
     al('kal', 'Korean Air', 'KE', 'KR', '#4a9fd8', '#c8324a', 'ring', 'belly', 'emblem', 'b738 b739 a333 b789 b78x b77w b744 a388'),
     al('sia', 'Singapore Airlines', 'SQ', 'SG', '#10235a', '#d9a227', 'wing', 'stripe', 'fade', 'b38m a359 b78x b77w a388')
   ];
+  /* the Somon Air aircraft offered as such in the showroom, with the registrations of the reference picture */
+  F.SOMON_FLEET = [{ ac: 'b738', reg: 'EY-787' }, { ac: 'b739', reg: 'EY-777' }, { ac: 'b38m', reg: 'EY-737' }];
   F.EMBLEMS = ['mountain', 'sun', 'ring', 'wing', 'star', 'crescent', 'wave', 'diamond'];
   F.LIVERY_STYLES = ['stripe', 'belly', 'wave', 'sweep'];
   F.TAIL_STYLES = ['emblem', 'bands', 'fade', 'peaks'];

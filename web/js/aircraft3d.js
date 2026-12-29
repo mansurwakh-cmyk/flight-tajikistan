@@ -38,11 +38,11 @@
     return solid(scene, name, tris, material, uvOf);
   }
   /* hinged surface behind a trailing edge: pivot node at the hinge line */
-  function surface(scene, parent, a, b, chord, material, th, vertical) {
+  function surface(scene, parent, a, b, chord, material, th, vertical, uvOf) {
     const pivot = new BABYLON.TransformNode('hinge', scene); pivot.parent = parent;
     const mid = V3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); pivot.position.copyFrom(mid);
     const rel = p => [p[0] - mid.x, p[1] - mid.y, p[2] - mid.z];
-    const m = slab(scene, 'surf', rel(a), chord, rel(b), chord * 0.8, th, material, vertical); m.parent = pivot;
+    const m = slab(scene, 'surf', rel(a), chord, rel(b), chord * 0.8, th, material, vertical, uvOf ? p => uvOf([p[0] + mid.x, p[1] + mid.y, p[2] + mid.z]) : undefined); m.parent = pivot;
     return pivot;
   }
   function cyl(scene, parent, name, d, h, material, x, y, z, rx, rz, tess, dTop) {
@@ -100,7 +100,13 @@
       const u = n => (right ? n - 0.5 : 0.5 - n) * W; // n = 0 tail .. 1 nose; rows run -128 (top) .. 128 (bottom)
       const poly = (pts, color) => { g.fillStyle = color; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(u(p[0]), p[1]) : g.moveTo(u(p[0]), p[1])); g.closePath(); g.fill(); };
       const style = lv.style || 'stripe';
-      if (style === 'belly') { poly([[0, 24], [1, 26], [1, 130], [0, 130]], lv.c1); poly([[0, 17], [1, 19], [1, 25], [0, 23]], lv.c2); }
+      if (style === 'somon') { // green ribbons rising from the belly to the tail
+        const ribbon = (color, a, b, c, d, e, f) => { g.fillStyle = color; g.beginPath(); g.moveTo(u(a), 130); g.quadraticCurveTo(u(b), 84, u(c), -130); g.lineTo(u(d), -130); g.quadraticCurveTo(u(e), 70, u(f), 130); g.closePath(); g.fill(); };
+        ribbon('#0d8a47', 0.46, 0.22, 0.17, 0.075, 0.14, 0.33);
+        ribbon('#6cbf4b', 0.53, 0.29, 0.215, 0.185, 0.245, 0.485);
+        ribbon('#c8202c', 0.315, 0.125, 0.062, 0.048, 0.105, 0.29);
+      }
+      else if (style === 'belly') { poly([[0, 24], [1, 26], [1, 130], [0, 130]], lv.c1); poly([[0, 17], [1, 19], [1, 25], [0, 23]], lv.c2); }
       else if (style === 'wave') { poly([[0, -130], [0.16, -130], [0.3, 0], [0.44, 46], [0.72, 62], [0.99, 60], [0.99, 130], [0, 130]], lv.c1); poly([[0.16, -130], [0.2, -130], [0.34, -4], [0.47, 38], [0.74, 54], [0.99, 52], [0.99, 60], [0.72, 62], [0.44, 46], [0.3, 0]], lv.c2); }
       else if (style === 'sweep') { poly([[0, -130], [0.26, -130], [0.46, 130], [0, 130]], lv.c1); poly([[0.28, -130], [0.31, -130], [0.51, 130], [0.48, 130]], lv.c2); poly([[0.33, -130], [0.345, -130], [0.545, 130], [0.53, 130]], lv.c1); }
       else { poly([[0, -12], [0.3, 14], [0.96, 16], [0.96, 26], [0.3, 30], [0, 44]], lv.c1); poly([[0.06, 34], [0.3, 33], [0.82, 30], [0.82, 34], [0.3, 38], [0.06, 40]], lv.c2); }
@@ -120,6 +126,13 @@
       else if (spec.prop) poly([[0.885, -56], [0.94, -44], [0.955, -10], [0.9, -14]], glass);
       else poly([[0.91, -44], [0.945, -38], [0.962, -12], [0.93, -8], [0.915, -18]], glass);
       /* titles and registration */
+      if (style === 'somon') {
+        g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+        g.fillStyle = '#c8961e'; g.font = 'italic bold 56px sans-serif'; g.fillText('SOMON AIR', u(0.64), -22, W * 0.32);
+        g.fillStyle = '#17233a'; g.font = 'italic bold 30px sans-serif'; g.fillText('Tajikistan', u(0.64), 36, W * 0.2);
+        g.font = 'bold 18px sans-serif'; g.fillText(lv.reg || '', u(0.34), -22);
+        g.restore(); continue;
+      }
       g.fillStyle = style === 'belly' || style === 'stripe' ? lv.c1 : '#17233a';
       g.font = `bold ${small ? 40 : 36}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
       g.fillText(String(lv.name).toUpperCase().slice(0, 22), u(spec.hump ? 0.45 : 0.62), spec.doubleDeck ? -72 : -24, W * 0.36);
@@ -136,7 +149,17 @@
     const S = 256, tex = new BABYLON.DynamicTexture('tail', { width: S, height: S }, scene, true), g = tex.getContext();
     const style = lv.tail || 'emblem', cx = centre[0] * S, cy = (1 - centre[1]) * S;
     g.fillStyle = lv.c1; g.fillRect(0, 0, S, S);
-    if (style === 'bands') { g.fillStyle = lv.c2; g.beginPath(); g.moveTo(0, S * 0.95); g.lineTo(S, S * 0.25); g.lineTo(S, S * 0.52); g.lineTo(0, S * 1.2); g.fill();
+    if (style === 'somon') { // the national flag flying on the fin: red, white with crown and seven stars, green
+      const wave = (color, y0, y1) => { g.fillStyle = color; g.beginPath(); g.moveTo(0, y0); g.bezierCurveTo(S * 0.3, y0 - S * 0.09, S * 0.65, y1 + S * 0.09, S, y1); g.lineTo(S, S); g.lineTo(0, S); g.fill(); };
+      g.fillStyle = '#c8202c'; g.fillRect(0, 0, S, S);
+      wave('#f6f7f8', cy - S * 0.15, cy - S * 0.23); wave('#0d8a47', cy + S * 0.2, cy + S * 0.12);
+      const gold = '#c8961e', k = S * 0.11, x = cx, y = cy + S * 0.035;
+      g.fillStyle = gold;
+      g.beginPath(); g.moveTo(x - k, y + k * 0.75); g.lineTo(x - k, y - k * 0.45); g.lineTo(x - k * 0.45, y + k * 0.05); g.lineTo(x, y - k * 0.75); g.lineTo(x + k * 0.45, y + k * 0.05); g.lineTo(x + k, y - k * 0.45); g.lineTo(x + k, y + k * 0.75); g.closePath(); g.fill();
+      for (let i = 0; i < 7; i++) { const a = Math.PI * (1.12 + i * 0.76 / 6), sx = x + Math.cos(a) * k * 1.6, sy = y + Math.sin(a) * k * 1.4;
+        g.beginPath(); for (let j = 0; j < 10; j++) { const t = j * Math.PI / 5 - Math.PI / 2, r = S * (j % 2 ? 0.008 : 0.02); j ? g.lineTo(sx + Math.cos(t) * r, sy + Math.sin(t) * r) : g.moveTo(sx + Math.cos(t) * r, sy + Math.sin(t) * r); } g.fill(); }
+    }
+    else if (style === 'bands') { g.fillStyle = lv.c2; g.beginPath(); g.moveTo(0, S * 0.95); g.lineTo(S, S * 0.25); g.lineTo(S, S * 0.52); g.lineTo(0, S * 1.2); g.fill();
       g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(0, S * 0.72); g.lineTo(S, S * 0.02); g.lineTo(S, S * 0.16); g.lineTo(0, S * 0.86); g.fill(); }
     else if (style === 'fade') { const gr = g.createLinearGradient(0, S, S, 0); gr.addColorStop(0, lv.c1); gr.addColorStop(1, lv.c2); g.fillStyle = gr; g.fillRect(0, 0, S, S); F.drawEmblem(g, cx, cy, S * 0.17, lv.shape, '#ffffff'); }
     else if (style === 'peaks') { [[lv.c2, 0.52], ['#ffffff', 0.68], [lv.c1, 0.8]].forEach(([col, base], i) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, S); g.lineTo(0, S * base); const p = [0.18, -0.16, 0.06, -0.22, 0.1, -0.08]; for (let k = 0; k < p.length; k++) g.lineTo(S * (k + 1) / p.length, S * (base + p[(k + i) % p.length] * 0.6)); g.lineTo(S, S); g.fill(); }); F.drawEmblem(g, cx, cy - S * 0.08, S * 0.12, 'sun', lv.c2); }
@@ -154,6 +177,15 @@
     const M = (name, color, o) => { const m = mat(scene, name, color, o); mats.push(m); return m; };
     const white = M('white', '#eef0f3'), grey = M('grey', '#b4bcc6'), dark = M('dark', '#22262d'), tyre = M('tyre', '#111216');
     const accent = M('accent', lv.c1), metal = M('metal', '#c9ced6', { specularPower: 120 });
+    const somon = lv.style === 'somon', tipM = somon ? M('tip', '#c8202c') : accent;
+    /* the company name on the engine cowlings */
+    let cowlM = null;
+    if (somon && !low && !prop) {
+      const tex = new BABYLON.DynamicTexture('cowl', { width: 256, height: 48 }, scene, true), g = tex.getContext();
+      g.clearRect(0, 0, 256, 48); g.fillStyle = '#c8961e'; g.font = 'italic bold 36px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SOMON AIR', 128, 25, 250);
+      tex.update(); tex.hasAlpha = true; textures.push(tex);
+      cowlM = M('cowlM', '#ffffff', { diffuseTexture: tex, emissiveColor: new BABYLON.Color3(0.12, 0.12, 0.12) }); cowlM.useAlphaFromDiffuseTexture = true;
+    }
     const fusTex = fuselageTexture(scene, spec, lv); textures.push(fusTex);
     const fusM = M('fusM', '#ffffff', { diffuseTexture: fusTex, emissiveColor: new BABYLON.Color3(0.05, 0.05, 0.055) });
     const parts = { gear: [], flaps: [], ailerons: [], elevators: [], spoilers: [], fans: [], discs: [], doors: [], cabinHide: [] };
@@ -175,7 +207,7 @@
       if (!low) { const sp1 = at(0.15), sp2 = at(0.52); sp1[2] += rc * 0.2; sp2[2] += rc * 0.14; sp1[1] += rc * 0.07; sp2[1] += rc * 0.06; parts.spoilers.push(surface(scene, body, sp1, sp2, rc * 0.1, metal, 0.04));
         if (!prop) for (const f of spec.engines === 4 ? [0.2, 0.44, 0.7] : [0.42, 0.68]) { const p = at(f); box(scene, body, 'fairing', rc * 0.06, rc * 0.07, rc * 0.4, white, p[0], p[1] - rc * 0.07, p[2] + rc * 0.1); } }
       /* wing tips */
-      const h = b * 0.045, seg = (a, ac, c, cc, th) => { slab(scene, 'wl', a, ac, c, cc, th || 0.14, accent, true).parent = body; };
+      const h = b * 0.045, seg = (a, ac, c, cc, th) => { slab(scene, 'wl', a, ac, c, cc, th || 0.14, tipM, true).parent = body; };
       const P = (dx, dy, dz) => [tip[0] + s * dx, tip[1] + dy, tip[2] + dz];
       if (spec.winglet === 'blended') { seg(P(0, 0, 0), tc * 0.95, P(h * 0.22, h * 0.4, -h * 0.35), tc * 0.7); seg(P(h * 0.22, h * 0.4, -h * 0.35), tc * 0.7, P(h * 0.42, h * 1.35, -h * 1.15), tc * 0.3); }
       else if (spec.winglet === 'split') { seg(P(0, 0, 0), tc * 0.8, P(h * 0.45, h * 1.4, -h * 1.25), tc * 0.22); seg(P(0, 0, -tc * 0.2), tc * 0.6, P(h * 0.32, -h * 0.7, -h * 0.9), tc * 0.18); }
@@ -190,6 +222,7 @@
         const d = otter ? 0.8 : prop ? 1.05 : spec.dia * spec.eng;
         const x = s * half * f, y = wy + half * f * dih - (prop ? (otter ? 0 : d * 0.1) : d * 0.75), z = zr - half * f * sweep + d * (prop ? 0.4 : 0.35), len = d * (otter ? 2.4 : prop ? 3.4 : spec.eng > 0.55 ? 1.6 : 1.85);
         const nm = lv.style === 'belly' || lv.style === 'stripe' ? accent : white;
+        if (cowlM) { const p = BABYLON.MeshBuilder.CreatePlane('cowl', { width: len * 0.74, height: len * 0.74 * 48 / 256 }, scene); p.material = cowlM; p.parent = body; p.position.set(x + s * d * 0.512, y, z + len * 0.04); p.rotation.y = -s * Math.PI / 2; }
         if (prop) {
           cyl(scene, body, 'nacelle', d * 0.7, len, white, x, y, z - (otter ? 0 : len * 0.12), Math.PI / 2, 0, 20, d);
           const fan = new BABYLON.TransformNode('fan', scene); fan.parent = body; fan.position.set(x, y, z + len * (otter ? 0.5 : 0.38) + 0.2);
@@ -227,7 +260,7 @@
     const tailTex = tailTexture(scene, lv, centre); textures.push(tailTex);
     const tailM = M('tailM', '#ffffff', { emissiveColor: new BABYLON.Color3(0.07, 0.07, 0.07), diffuseTexture: tailTex });
     slab(scene, 'fin', [0, finBase, fz], fc, [0, finTop, tipZ0], tipChord, spec.len > 55 ? 0.75 : 0.42, tailM, true, uvFin).parent = body;
-    parts.rudder = surface(scene, body, [0, finBase + 0.1, fz - fc * 0.98], [0, finTop - 0.1, tipZ0 - tipChord * 0.98], fc * 0.2, accent, 0.18, true);
+    parts.rudder = surface(scene, body, [0, finBase + 0.1, fz - fc * 0.98], [0, finTop - 0.1, tipZ0 - tipChord * 0.98], fc * 0.2, somon ? tailM : accent, 0.18, true, somon ? uvFin : null);
     if (spec.ttail) { const tz = tipZ0 + tipChord * 0.15;
       for (const s of [-1, 1]) { slab(scene, 'stab', [0, finTop, tz], tipChord * 1.0, [s * hs, finTop, tz - hs * ts], tipChord * 0.55, 0.25, grey).parent = body;
         parts.elevators.push(surface(scene, body, [s * 0.15, finTop, tz - tipChord * 0.97], [s * hs, finTop, tz - hs * ts - tipChord * 0.54], tipChord * 0.3, metal, 0.08)); }
@@ -328,7 +361,7 @@
       const mats = protos.map(() => new Float32Array(n * 16)), cols = protos.map(() => new Float32Array(n * 4));
       for (let k = 0; k < n; k++) {
         const i = free[k], p = F.seatPos(spec, i), fy = -R * 0.45;
-        [[0, 0.82, -0.09], [0, 1.24, -0.08], [0, 1.29, -0.105]].forEach((o, j) => {
+        [[0, 0.78, -0.09], [0, 1.18, -0.08], [0, 1.225, -0.105]].forEach((o, j) => {
           BABYLON.Matrix.Translation(p.x + o[0], fy + o[1], p.z + o[2]).copyToArray(mats[j], k * 16);
           const list = [shirts, skins, hairs][j], c = C(list[Math.floor(F.geo.hash(i, 20 + j) * list.length)]);
           cols[j].set([c.r, c.g, c.b, 1], k * 4);

@@ -25,7 +25,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run web
       # the software renderer is slow: whatever was taken is kept when time runs out
-      - run: node tools/shots.js terminal,ramp,showroom
+      - run: node tools/shots.js somon
         timeout-minutes: 30
       - name: Save screenshots to the ci-shots branch
         if: always()
