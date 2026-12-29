@@ -244,7 +244,8 @@ module.exports = function (ctx) {
   const SIGN_IN = ['register', 'login', 'resume', 'guest', 'google', 'recover', 'link_start', 'link_finish'];
   /* Sign-in in the phone's own browser (Google does not allow it inside an app's web view):
      the game asks for a link, the person signs in on that page, and types the number the page shows
-     into the game. A link sent to someone else is useless without the number only they can see. */
+     into the game. A link sent to someone else is useless without the number only they can see,
+     and finishing also needs the key that only the game which asked for the link holds. */
   const links = new Map();
   const tidy = () => { for (const [id, l] of links) if (l.expires < Date.now()) links.delete(id); };
   async function webSignIn(id, idToken) {
@@ -286,12 +287,14 @@ module.exports = function (ctx) {
         tidy(); if (!config.clientIds.length) return reply({ error: 'googleNotConfigured' });
         if (Date.now() - (c.lastLink || 0) < 3000 || links.size > 5000) return reply({ error: 'tooSoon' }); c.lastLink = Date.now();
         for (const [id, l] of links) if (l.conn === c.id) links.delete(id);
-        const id = crypto.randomBytes(18).toString('base64url'); links.set(id, { conn: c.id, identity: null, pin: null, tries: 0, expires: Date.now() + 10 * 60000 });
-        return reply({ link: id, path: '/link/?c=' + id });
+        /* the key stays in the game: the phone may drop the connection while the browser is in front, so the link is not tied to it */
+        const id = crypto.randomBytes(18).toString('base64url'), key = crypto.randomBytes(18).toString('base64url');
+        links.set(id, { conn: c.id, key: sha(key), identity: null, pin: null, tries: 0, expires: Date.now() + 10 * 60000 });
+        return reply({ link: id, key, path: '/link/?c=' + id });
       }
       if (m.t === 'link_finish') {
         tidy(); const l = links.get(String(m.link || ''));
-        if (!l || l.conn !== c.id) return reply({ error: 'linkExpired' });
+        if (!l || l.key !== sha(String(m.key || ''))) return reply({ error: 'linkExpired' });
         if (!l.identity) return reply({ error: 'linkPending' });
         if (String(m.pin || '').replace(/\D/g, '') !== l.pin) { if (++l.tries >= 5) links.delete(m.link); return reply({ error: 'wrongPin' }); }
         return await google(c, m, reply, l.identity, () => links.delete(m.link));

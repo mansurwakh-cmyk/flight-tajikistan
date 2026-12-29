@@ -96,16 +96,24 @@ const sql = q => { const d = new DatabaseSync(path.join(dir, 'fst.sqlite')); con
   const l = await h.connect(URL_, { mode: 'link_start', room: 'r1' });
   ok(l.link && l.path === '/link/?c=' + l.link && h.account === null, 'the game gets a sign-in link');
   ok((await api(l.path)).status === 200, 'the sign-in page is served');
-  ok(await rejects(h.linkFinish(l.link, '000000'), 'linkPending'), 'nothing happens before the person signs in');
+  ok(await rejects(h.linkFinish(l.link, l.key, '000000'), 'linkPending'), 'nothing happens before the person signs in');
   const pin = (await api('/api/link', { body: { link: l.link, idToken: token({ sub: 'sub-web', email: 'web@example.com', name: 'Web Pilot' }) } })).data.pin;
   ok(/^\d{6}$/.test(pin) && (await api('/api/link', { body: { link: l.link, idToken: token({ sub: 'sub-web2' }) } })).status === 400, 'the page shows a number; the link works once');
-  ok(await rejects(h.linkFinish(l.link, pin === '123456' ? '654321' : '123456'), 'wrongPin'), 'a wrong number is refused');
-  const viaWeb = await h.linkFinish(l.link, pin);
+  ok(await rejects(h.linkFinish(l.link, l.key, pin === '123456' ? '654321' : '123456'), 'wrongPin'), 'a wrong number is refused');
+  const viaWeb = await h.linkFinish(l.link, l.key, pin);
   ok(viaWeb.me.google && viaWeb.name === 'Web Pilot' && h.status === 'online', 'the right number signs the game in');
   h.disconnect();
   const thief = client(); await thief.connect(URL_, { mode: 'link_start' });
-  ok(await rejects(thief.linkFinish(l.link, pin), 'linkExpired'), 'a used link cannot be used again');
+  ok(await rejects(thief.linkFinish(l.link, l.key, pin), 'linkExpired'), 'a used link cannot be used again');
   thief.disconnect();
+
+  /* the phone drops the connection while the browser is in front */
+  const phoneAway = client(); const l2 = await phoneAway.connect(URL_, { mode: 'link_start' }); phoneAway.disconnect();
+  const pin2 = (await api('/api/link', { body: { link: l2.link, idToken: token({ sub: 'sub-web', email: 'web@example.com' }) } })).data.pin;
+  ok(await rejects(client().connect(URL_, { mode: 'link_finish', link: l2.link, key: 'not-the-key', pin: pin2 }), 'linkExpired'), 'without the key the game kept, the link is useless');
+  const phoneClient = client(); const linkDone = await phoneClient.connect(URL_, { mode: 'link_finish', link: l2.link, key: l2.key, pin: pin2, room: 'r1' });
+  ok(linkDone.me.id === viaWeb.me.id && phoneClient.status === 'online', 'sign-in finishes on a new connection');
+  phoneClient.disconnect();
 
   /* two sets of progress */
   const d = client(); const second = await d.connect(URL_, { mode: 'guest', room: 'r1' });

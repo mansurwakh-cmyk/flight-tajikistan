@@ -19,7 +19,7 @@
     raw(Object.assign({}, data, { t: type, rid: id }));
   });
 
-  /* opts: { mode: 'register' | 'login' | 'resume' | 'guest' | 'google' | 'recover', name, password, token, idToken, code, room, airline, platform }
+  /* opts: { mode: 'register' | 'login' | 'resume' | 'guest' | 'google' | 'recover' | 'link_start' | 'link_finish', name, password, token, idToken, code, link, key, pin, use, room, airline, platform }
      guest makes a permanent guest account with its own player ID; the reply carries a recovery code once */
   net.connect = function (url, opts) {
     net.disconnect();
@@ -34,7 +34,7 @@
         clearTimeout(to); heard = Date.now(); clearInterval(beat);
         beat = setInterval(() => { if (ws !== sock) return clearInterval(beat); if (Date.now() - heard > 12000) { sock.close(); ws = null; reset(); net.onChange('status'); } else raw({ t: 'ping' }); }, 3000);
         net.room_ = { room: opts.room, airline: opts.airline };
-        net.request(opts.mode, { name: opts.name, password: opts.password, token: opts.token, idToken: opts.idToken, code: opts.code, platform: opts.platform }).then(r => {
+        net.request(opts.mode, { name: opts.name, password: opts.password, token: opts.token, idToken: opts.idToken, code: opts.code, link: opts.link, key: opts.key, pin: opts.pin, use: opts.use, state: opts.state, platform: opts.platform }).then(r => {
           if (r.conflict) { resolve({ conflict: r.conflict }); return; } // Google account already has its own progress
           if (opts.mode === 'link_start') { resolve(r); return; } // signing in through the browser: not signed in yet
           adopt(r); resolve(net.account);
@@ -50,9 +50,11 @@
   /* add Google sign-in to the account in use (or switch to the Google account); use: 'google' | 'device' after a conflict */
   const signIn = (type, data) => net.request(type, data).then(r => { if (r.conflict) return { conflict: r.conflict }; adopt(r); return net.account; });
   net.google = (idToken, use) => signIn('google', { idToken, use, platform: net.platform });
-  /* sign in through the phone's browser: start returns { link, path }, finish takes the number that page showed */
+  /* sign in through the phone's browser: start returns { link, key, path }, finish takes the number that page showed */
   net.linkStart = () => net.request('link_start');
-  net.linkFinish = (link, pin, use) => signIn('link_finish', { link, pin, use, platform: net.platform });
+  net.linkFinish = (link, key, pin, use) => signIn('link_finish', { link, key, pin, use, platform: net.platform });
+  /* a guest or Google player adds a name and password to the same account */
+  net.register = (name, password) => signIn('register', { name, password, platform: net.platform });
   function receive(text) {
     let m; try { m = JSON.parse(text); } catch (_) { return; }
     if (m.t === 'pong') return;
