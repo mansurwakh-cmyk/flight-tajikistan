@@ -1,1 +1,37 @@
-<!doctype html><title>x</title>
+<!doctype html>
+<html lang="tg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FST — панели идоракунӣ</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<div id="signin" class="signin">
+  <h1>FLIGHT SIMULATOR TAJIKISTAN</h1>
+  <p>Панели идоракунӣ. Танҳо ҳисобҳои тасдиқшудаи администратор.</p>
+  <div id="gbutton"></div>
+  <p id="signerr" class="err" role="alert"></p>
+</div>
+<div id="app" hidden>
+  <header>
+    <b>FST ADMIN</b>
+    <nav id="nav"></nav>
+    <span id="who"></span>
+    <button id="out" type="button">Баромадан</button>
+  </header>
+  <main id="view"></main>
+  <p id="toast" class="toast" role="status" hidden></p>
+</div>
+<div id="reauth" class="modal" hidden>
+  <div>
+    <h2>Тасдиқи иловагӣ</h2>
+    <p>Ин амали ҳассос аст. Бо ҳамон ҳисоби Google боз тасдиқ кунед.</p>
+    <div id="gbutton2"></div>
+    <button id="cancelReauth" type="button">Бекор кардан</button>
+  </div>
+</div>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="admin.js"></script>
+</body>
+</html>
