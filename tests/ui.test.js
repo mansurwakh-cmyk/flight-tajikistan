@@ -179,6 +179,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.locator('.sr-info button', { hasText: 'Намоиш' }).click(); ok(!(await page.locator('.sr-list').isVisible()), 'preview hides the panels'); await page.locator('.sr-exit').click();
   await click('Ба қафо'); ok(await ev(() => !FST.showroom.active), 'leaving closes the showroom');
 
+  /* the terminal (nothing is drawn here: the real rendering is checked by the screenshot run) */
+  await click('ФУРУДГОҲҲО'); await page.locator('#screen .card button', { hasText: 'Терминал' }).first().click(); await sleep(2500);
+  ok(await ev(() => FST.terminal.active && FST.terminal.sim().count() > 0), 'terminal opens with people in it: ' + await ev(() => FST.terminal.sim().count()));
+  const t0 = await ev(() => FST.terminal.sim().time); await sleep(1500); ok(await ev(() => FST.terminal.sim().time) > t0, 'life in the terminal goes on');
+  await page.locator('.thead button', { hasText: 'Ҷадвал' }).click(); const tb = await page.locator('.tboard').innerText(); ok(/\d\d:\d\d/.test(tb) && /Ҷадвали бозӣ/.test(tb), 'departures board is shown and marked as the game timetable'); await shot('25-terminal');
+  for (const z of ['Бақайдгирӣ', 'Назорат', 'Дӯконҳо', 'Гейтҳо', 'Бағоҷ', 'Экипаж', 'Умумӣ']) await page.locator('.tzones button', { hasText: z }).click();
+  ok(await ev(() => FST.terminal.current() === 'all'), 'every terminal area can be selected');
+  await click('Ба қафо'); ok(await ev(() => !FST.terminal.active), 'leaving closes the terminal'); await click('Ба қафо');
+
   /* airlines: choose and create */
   await click('ШИРКАТҲО');
   ok(await page.locator('#screen .card').count() >= 25, 'airline cards with flags and fleets');

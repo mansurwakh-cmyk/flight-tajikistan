@@ -151,7 +151,7 @@
     else { blend = null; if (!instant) { const f = $('fade'); f.style.transition = 'none'; f.style.opacity = '1'; requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = '0'; })); } }
     const isDeck = !!Cam.DECK[c];
     if (isDeck) $('apPanel').classList.add('hidden');
-    if (fl.model) { fl.model.setCabin(c === 'cabin'); if (isDeck) fl.model.parts.cabinHide.forEach(m => m.setEnabled(false)); }
+    if (fl.model) { fl.model.setCabin(c === 'cabin', fl.cfg.pax, fl.cfg.seat); if (isDeck) fl.model.parts.cabinHide.forEach(m => m.setEnabled(false)); }
     if (isDeck && fl.active && !deck && fl.model) deck = F.cockpit.build(world.scene, fl.spec, fl.model.root);
     if (deck) deck.setEnabled(isDeck);
     $('cockpit').classList.toggle('hidden', !(isDeck && F.settings().panel2d));
@@ -451,7 +451,7 @@
     const near = nearestAirport(s.lat, s.lon), here = fl.stand || (s.push && fl.lastStand) || null;
     if (here) fl.lastStand = here;
     const show = here || (fl.lastStand && s.onGround && near.a === fl.lastStand.a ? fl.lastStand : null);
-    ground.update({ s, a: show && show.a, gate: show && show.gate, spec: fl.spec, services: fl.services, t: time, lat: s.lat, lon: s.lon });
+    ground.update({ s, a: show && show.a, gate: show && show.gate, spec: fl.spec, services: fl.services, t: time, lat: s.lat, lon: s.lon, doors: fl.doors, pax: fl.cfg.pax || 0 });
     updateCamera(dt, near.a);
     const inside = fl.cam === 'cabin' ? 'cabin' : Cam.DECK[fl.cam] ? 'deck' : null;
     const rain = world.env.weather === 'rain' || world.env.weather === 'storm' ? 1 : 0;

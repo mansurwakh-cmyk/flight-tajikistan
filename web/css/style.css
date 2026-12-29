@@ -245,3 +245,10 @@ textarea{font:inherit;font-size:16px;color:var(--txt);background:#0d1d36;border:
 .card h3{margin-bottom:4px}
 .newsLine{align-self:flex-start;max-width:min(420px,60%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;min-height:28px;padding:3px 10px}
 .newsBody{white-space:pre-wrap}
+
+/* terminal walk-through: only the controls take touches */
+.thead{position:absolute;left:calc(10px + var(--sl));right:calc(10px + var(--sr));top:8px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;text-shadow:0 1px 3px #000}
+.thead>div{flex:1}
+.tboard{position:absolute;right:calc(10px + var(--sr));top:56px;bottom:56px;width:min(360px,60vw);overflow-y:auto;touch-action:pan-y;font-size:11.5px}
+.tboard.hidden{display:none}
+.tzones{position:absolute;left:calc(10px + var(--sl));right:calc(10px + var(--sr));bottom:calc(8px + var(--sb));justify-content:center}

@@ -23,6 +23,14 @@ module.exports = [
   { name: 'world-night', save: { v: 1, money: 1, xp: 0, owned: ['dhc6'], rented: [], selected: 'dhc6', airline: 'mansur', settings: { hour: 21, lang: 'ru', quality: 'high', weather: 'clear' } },
     async run(p, shot, sleep) { await launch(p, { from: 'DYU', to: 'KQT', ac: 'dhc6', airborne: true }); await over(p, sleep, 38.545, 68.78, 500); await shot('dushanbe'); } },
   { name: 'multi', async run(p, shot, sleep) { await p.evaluate(() => FST.app.show('multi')); await sleep(1500); await shot('offline'); } },
+  { name: 'terminal', async run(p, shot, sleep) { await p.evaluate(() => FST.app.show('terminal', 'DYU')); await sleep(9000); await shot('overview');
+    for (const z of ['checkin', 'security', 'shops', 'gates', 'bags', 'crew']) { await p.evaluate(z => FST.terminal.view(z), z); await sleep(7000); await shot(z); } } },
+  { name: 'ramp', async run(p, shot, sleep) { await launch(p, { from: 'DYU', to: 'KQT', ac: 'a320', start: 'gate', pax: 120 }); await settle(p, sleep, 9000);
+    await p.evaluate(() => { for (const k of ['stairs', 'bus', 'fuel', 'baggage']) FST.ops.request(FST.flight.services, k); FST.flight.rate = 4; });
+    await p.waitForFunction(() => FST.flight.services.stairs.pos >= 1, null, { timeout: 120000 }); await p.evaluate(() => { FST.flight.rate = 1; FST.flight.doors = true; }); await sleep(14000);
+    await cam(p, 'orbit'); await sleep(5000); await shot('orbit');
+    await cam(p, 'tower'); await sleep(5000); await shot('tower');
+    await cam(p, 'fo'); await sleep(4000); await shot('fo-seat'); await cam(p, 'captain'); await sleep(4000); await shot('captain-seat'); await cam(p, 'cabin'); await sleep(5000); await shot('cabin'); } },
   { name: 'menu', async run(p, shot, sleep) { await settle(p, sleep, 9000); await shot('home');
     for (let i = 1; i < 5; i++) { await p.evaluate(i => FST.menuScene.jump(i), i); await settle(p, sleep, 4000); await shot('shot' + i); } } },
   { name: 'showroom', async run(p, shot, sleep) {

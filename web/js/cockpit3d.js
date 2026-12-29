@@ -156,6 +156,10 @@
       /* wipers outside the windshield */
       const wipers = [-1, 1].map(s => { const piv = new BABYLON.TransformNode('wp', scene); piv.parent = root; piv.position.set(s * 0.44, -0.17, 1.0); box(0.012, 0.34, 0.012, black, 0, 0.17, 0, piv); piv.rotation.z = s * 1.45; piv.rotation.x = -0.5; return piv; });
       const dome = mat('#f3efe2', { lamp: true }); box(0.14, 0.012, 0.14, dome, 0, 0.446, -0.3);
+      /* the other pilot, in the seat the viewer is not using */
+      const mate = F.people.of(scene).make({ parent: root, role: 'fo', seed: 5 });
+      mate.root.position.set(0.5, -1.39, -0.2); mate.animate(0, 'sit');
+      for (const m of mate.parts) m.metadata = { deck: true };
 
       let lightKey = '';
       return {
@@ -165,6 +169,7 @@
         update(c, dt, view) {
           const s = c.s, e = view.eye, base = view.base;
           root.position.set(base[0] + e[0] * (1 - K), base[1] + e[1] * (1 - K), base[2] + e[2] * (1 - K));
+          mate.root.position.x = e[0] > 0.25 ? -0.5 : 0.5; mate.animate(view.time, 'sit');
           let budget = 2; // repaint at most two displays per frame
           for (const k in screens) {
             const d = screens[k]; d.t += dt;

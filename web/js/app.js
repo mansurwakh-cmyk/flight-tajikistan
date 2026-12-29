@@ -38,6 +38,8 @@
   let toastT = 0;
   function toast(text) { const el = $('toast'); el.textContent = text; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600); }
 
+  let termId = 'DYU', termBoard = false;
+
   /* tiny DOM builder; strings always become text nodes */
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
@@ -54,8 +56,9 @@
 
   function show(name, arg) {
     screen = name;
-    const root = $('screen'); root.textContent = ''; root.className = name === 'home' ? 'home' : name === 'aircraft' ? 'showroom' : 'dim';
+    const root = $('screen'); root.textContent = ''; root.className = name === 'home' ? 'home' : name === 'aircraft' || name === 'terminal' ? 'showroom' : 'dim';
     if (name !== 'aircraft') ui.closeShowroom();
+    if (name !== 'terminal') F.terminal.close();
     $('mapWrap').classList.add('hidden');
     if (name === 'none') return;
     const view = SCREENS[name](arg); root.append(...[].concat(view)); root.scrollTop = 0;
@@ -134,8 +137,10 @@
       const tag = a => a.type === 'fiction' ? h('span', { class: 'tag fiction' }, t('fiction')) : h('span', { class: 'tag' + (a.type === 'field' ? '' : ' real') }, a.type === 'field' ? t('field') : a.type === 'intl' ? t('intlAp') : t('real'));
       return [header(t('airports')), h('div', { class: 'cards' }, geo.airports.map(a => h('div', { class: 'card' }, h('h2', {}, a.name[F.lang]), tag(a),
         h('p', {}, `${a.iata} / ${a.icao} · RWY ${String(Math.round(a.hdg / 10) || 36).padStart(2, '0')} · ${a.len} m · ${a.elev} m · ${a.lat.toFixed(3)}, ${a.lon.toFixed(3)}`),
-        h('div', { class: 'row' }, btn(t('setDep'), () => { save.plan.from = a.id; persist(); show('fly'); }), btn(t('setArr'), () => { save.plan.to = a.id; persist(); show('fly'); }), btn('🌍', () => { openMap(false); map.focus(a.lat, a.lon, 500); map.select(a); })))))];
+        h('div', { class: 'row' }, btn(t('setDep'), () => { save.plan.from = a.id; persist(); show('fly'); }), btn(t('setArr'), () => { save.plan.to = a.id; persist(); show('fly'); }), btn('🌍', () => { openMap(false); map.focus(a.lat, a.lon, 500); map.select(a); }),
+          hasTerminal(a) ? btn('🚶 ' + t('terminalB'), () => show('terminal', a.id), 'gold') : null))))];
     },
+    terminal(id) { return terminalView(id); },
     settings() {
       const s = save.settings, set = (k, fn) => v => { s[k] = fn ? fn(v) : v; persist(); apply(k); rerender(); };
       const toggle = k => select(s[k] ? '1' : '0', [['1', t('on')], ['0', t('off')]], set(k, v => v === '1'));
@@ -179,6 +184,25 @@
       return [h('h2', { style: 'color:var(--bad)' }, t('crash')), h('p', {}, why), s ? h('p', { class: 'stats' }, t('dist') + ': ' + (s.distance / 1000).toFixed(1) + ' km · ' + t('dur') + ': ' + Math.round(s.time / 60) + ' min') : null, h('div', { class: 'menu' }, btn(t('restart'), () => launch(F.flight.cfg), 'gold'), btn(t('quit'), quit))];
     }
   };
+
+  /* ---------- the walk-in terminal ---------- */
+  const hasTerminal = a => a.type === 'real' || a.type === 'intl';
+  function terminalView(id) {
+    if (id) termId = id;
+    const a = airport(termId), clock = h('b', {}), count = h('b', {}), board = h('div', { class: 'card tboard' + (termBoard ? '' : ' hidden') });
+    const places = geo.airports.filter(p => p !== a && hasTerminal(p)).map(p => ({ id: p.id, name: p.name[F.lang] }));
+    const mine = curAirline(), airlines = [mine, ...F.airlines.filter(x => x.cc === 'TJ' && x.name !== mine.name)];
+    const row = (...cells) => h('tr', {}, cells.map(c => h('td', {}, c)));
+    const tick = sim => {
+      clock.textContent = sim.clock(); count.textContent = String(sim.count()); board.textContent = '';
+      board.append(h('h3', {}, t('departures')), h('table', {}, sim.board().map(f => row(f.time, f.code, f.to, f.gate, t('fs_' + f.status)))),
+        h('h3', {}, t('arrivalsH')), h('table', {}, sim.arrivals().map(f => row(f.time, f.code, f.from, t('fs_' + f.status)))), h('small', {}, t('gameTimetable')));
+    };
+    tick(F.terminal.open(a, { quality: save.settings.quality, hour: save.settings.hour, seed: save.flights + 5, airlines, places, onTick: tick }));
+    const chips = h('div', { class: 'row tzones' }, F.terminal.VIEWS.map(v => btn(t('tz_' + v), () => { F.terminal.view(v); for (const c of chips.children) c.classList.toggle('on', c.dataset.v === v); }, F.terminal.current() === v ? 'on' : '')));
+    F.terminal.VIEWS.forEach((v, i) => chips.children[i].dataset.v = v);
+    return [h('div', { class: 'thead' }, btn('‹ ' + t('back'), () => show('airports')), h('div', {}, h('b', {}, a.name[F.lang]), h('div', { class: 'stats' }, '🕒 ', clock, ' · ' + t('inHall') + ': ', count)), btn('📋 ' + t('boardB'), () => { termBoard = !termBoard; board.classList.toggle('hidden', !termBoard); })), board, chips];
+  }
 
   /* ---------- economy ---------- */
   function rent(spec) { tx({ t: 'rent', ac: spec.id }); rerender(); }
@@ -334,6 +358,7 @@
         terrain = F.terrain.create(world.scene, { quality: save.settings.quality, season: save.settings.season });
         F.flight.init(world, terrain);
         F.showroom.init(world.engine, $('view'));
+        F.terminal.init(world.engine, $('view'));
         F.menuScene.init(world, terrain, save.settings);
         map = F.createMap($('mapCanvas'), {
           onSelect: mapSelect, onAdd: addLZ,
@@ -360,6 +385,7 @@
           try {
           if (F.flight.active) F.flight.frame(dt);
           else if (loaded && F.showroom.active) { hangar = true; F.showroom.frame(dt); }
+          else if (loaded && F.terminal.active) { hangar = true; F.terminal.frame(dt); }
           else F.menuScene.frame(dt, loaded);
           } catch (e) { window.fstError(e.message + ' | ' + String(e.stack || '').split('\n').slice(0, 3).join(' ').replace(/https?:\/\/[^ )]*\//g, '')); } // keep drawing even if one part fails
           if (!hangar) world.scene.render();

@@ -287,7 +287,7 @@
     function buildCabin() {
       cabin = new BABYLON.TransformNode('cabin', scene); cabin.parent = body;
       const E = (name, color, k) => { const m = M(name, color, { specularColor: new BABYLON.Color3(0.04, 0.04, 0.04) }); m.emissiveColor = C(color).scale(k == null ? 0.38 : k); return m; };
-      const wall = E('cabW', '#e4e1da'), floor = E('cabF', '#2f3448', 0.25), aisle = E('cabA', lv.c1, 0.3), seatM = E('cabS', lv.c1, 0.22), trim = E('cabT', lv.c2, 0.35), uniform = E('cabU', '#1c2a52'), skin = E('cabK', '#d9a07a'), lamp = glow('#fff3d2');
+      const wall = E('cabW', '#e4e1da'), floor = E('cabF', '#2f3448', 0.25), aisle = E('cabA', lv.c1, 0.3), seatM = E('cabS', lv.c1, 0.22), trim = E('cabT', lv.c2, 0.35), lamp = glow('#fff3d2');
       const zA = -L * 0.28, zB = L * 0.33, len = zB - zA, zm = (zA + zB) / 2, w = R * 0.95, fy = -R * 0.45;
       box(scene, cabin, 'floor', w * 2, 0.08, len, floor, 0, fy, zm);
       box(scene, cabin, 'aisle', 0.5, 0.02, len, aisle, 0, fy + 0.05, zm);
@@ -302,7 +302,7 @@
       }
       for (const z of [zA - 0.05, zB + 0.05]) box(scene, cabin, 'bulk', w * 2, 2.3, 0.08, wall, 0, fy + 1.1, z);
       /* cabin crew in the aisle */
-      for (const z of [zB - 0.8, zA + len * 0.36]) { cyl(scene, cabin, 'legs', 0.22, 0.8, dark, 0, fy + 0.45, z); cyl(scene, cabin, 'torso', 0.36, 0.62, uniform, 0, fy + 1.16, z, 0, 0, 10, 0.3); bulb(0, fy + 1.62, z, skin, 0.24).parent = cabin; box(scene, cabin, 'hat', 0.2, 0.07, 0.2, uniform, 0, fy + 1.75, z); box(scene, cabin, 'scarf', 0.12, 0.08, 0.3, trim, 0, fy + 1.42, z); }
+      crew = [[zB - 0.8, Math.PI, true], [zA + len * 0.36, 0, false]].map(([z, h, female], i) => { const p = F.people.of(scene).make({ parent: cabin, role: 'crew', seed: 71 + i, female, colour: lv.c1, accent: lv.c2 }); p.root.position.set(0, fy + 0.05, z); p.root.rotation.y = h; return p; });
       const n = spec.seats, proto = (w_, h_, d_) => BABYLON.MeshBuilder.CreateBox('seat', { width: w_, height: h_, depth: d_ }, scene);
       const cushion = proto(0.44, 0.13, 0.46), back = proto(0.44, 0.72, 0.11), head = proto(0.3, 0.2, 0.13), arm = proto(0.06, 0.22, 0.4);
       const buf = [0, 1, 2, 3].map(() => new Float32Array(n * 16));
@@ -313,6 +313,31 @@
       [[cushion, seatM], [back, seatM], [head, trim], [arm, dark]].forEach(([m, material], k) => { m.material = material; m.parent = cabin; m.thinInstanceSetBuffer('matrix', buf[k], 16, true); m.alwaysSelectAsActiveMesh = true; });
     }
 
+    /* seated passengers: thousands of parts would be too many, so body, head and hair are thin instances */
+    let riders = null, ridersKey = '', crew = [];
+    function seatPassengers(count, own) {
+      const n = Math.max(0, Math.min(spec.seats - 1, Math.round(count || 0))), key = n + ':' + own;
+      if (key === ridersKey) return; ridersKey = key;
+      if (riders) { riders.forEach(m => m.dispose()); riders = null; }
+      if (!n) return;
+      const free = []; for (let i = 0; i < spec.seats; i++) if (i !== own) free.push(i);
+      free.sort((a, b) => F.geo.hash(a, 5) - F.geo.hash(b, 5));
+      const skin = M('cabPax', '#ffffff', { specularColor: new BABYLON.Color3(0.03, 0.03, 0.03) }); skin.emissiveColor = new BABYLON.Color3(0.08, 0.08, 0.08);
+      const protos = [BABYLON.MeshBuilder.CreateCapsule('pxBody', { height: 0.66, radius: 0.17, tessellation: 8 }, scene), BABYLON.MeshBuilder.CreateSphere('pxHead', { diameter: 0.22, segments: 8 }, scene), BABYLON.MeshBuilder.CreateSphere('pxHair', { diameter: 0.23, segments: 8 }, scene)];
+      const shirts = ['#c2483a', '#2f7d6b', '#d9c9a0', '#5a4a8a', '#27468c', '#e8e4da', '#3c3f46', '#b36a2e'], skins = ['#e8bd99', '#d9a57c', '#c68c62', '#b0774f'], hairs = ['#15100d', '#241710', '#3b2414', '#8a8680'];
+      const mats = protos.map(() => new Float32Array(n * 16)), cols = protos.map(() => new Float32Array(n * 4));
+      for (let k = 0; k < n; k++) {
+        const i = free[k], p = F.seatPos(spec, i), fy = -R * 0.45;
+        [[0, 0.82, -0.09], [0, 1.24, -0.08], [0, 1.29, -0.105]].forEach((o, j) => {
+          BABYLON.Matrix.Translation(p.x + o[0], fy + o[1], p.z + o[2]).copyToArray(mats[j], k * 16);
+          const list = [shirts, skins, hairs][j], c = C(list[Math.floor(F.geo.hash(i, 20 + j) * list.length)]);
+          cols[j].set([c.r, c.g, c.b, 1], k * 4);
+        });
+      }
+      protos.forEach((m, j) => { m.material = skin; m.parent = cabin; m.isPickable = false; m.thinInstanceSetBuffer('matrix', mats[j], 16, true); m.thinInstanceSetBuffer('color', cols[j], 4, true); m.alwaysSelectAsActiveMesh = true; });
+      riders = protos;
+    }
+
     if (low) { // one mesh per material: cheap enough for parked and passing traffic
       const groups = new Map();
       for (const m of root.getChildMeshes()) { if (!groups.has(m.material)) groups.set(m.material, []); groups.get(m.material).push(m); }
@@ -320,9 +345,10 @@
     }
 
     const api = { root, spec, parts, livery: lv,
-      setCabin(on) { if (low) return; if (on && !cabin) buildCabin(); if (cabin) cabin.setEnabled(on); parts.cabinHide.forEach(m => m.setEnabled(!on)); },
+      setCabin(on, pax, own) { if (low) return; if (on && !cabin) buildCabin(); if (on) seatPassengers(pax, own == null ? -1 : own); if (cabin) cabin.setEnabled(on); parts.cabinHide.forEach(m => m.setEnabled(!on)); },
       update(s, t, lights, doorsOpen, dt) {
         if (low) return;
+        if (cabin && cabin.isEnabled()) crew.forEach(p => p.animate(t, 'stand'));
         for (const g of parts.gear) { const k = (1 - s.gearPos) * Math.PI / 2 * g.dir; g.n.rotation[g.axis] = k; g.n.setEnabled(s.gearPos > 0.03); }
         const fl = s.flapPos * Math.PI / 180;
         for (const f of parts.flaps) f.rotation.x = -fl;
