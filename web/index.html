@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Flight Simulator Tajikistan</title>
 <meta name="application-name" content="Flight Simulator Tajikistan">
-<meta name="version" content="3.00">
+<meta name="version" content="4.00">
 <link rel="icon" href="img/icon.png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="stylesheet" href="css/style.css">
@@ -111,8 +111,9 @@
 <pre id="errors" class="hidden"></pre>
 
 <script>
-window.fstError = function (text) { var b = document.getElementById('errors'); b.classList.remove('hidden'); if (b.textContent.indexOf(text) < 0 && b.textContent.split('\n').length < 9) b.textContent += text + '\n'; };
+window.fstError = function (text) { var b = document.getElementById('errors'); b.classList.remove('hidden'); if (b.textContent.indexOf(text) < 0 && b.textContent.split('\n').length < 9) b.textContent += text + '\n'; if (window.FST && window.FST.online) window.FST.online.report('error', String(text).split(' @ ')[0], text); };
 window.addEventListener('error', function (e) { window.fstError((e.message || e) + ' @ ' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '')); });
+window.addEventListener('unhandledrejection', function (e) { var r = e.reason || {}; if (window.FST && window.FST.online && r.stack) window.FST.online.report('error', r.message || String(r), r.stack); });
 </script>
 <script src="https://cdn.jsdelivr.net/npm/babylonjs@7.54.3/babylon.js" crossorigin="anonymous"></script>
 <script src="js/geo.js"></script>
@@ -122,6 +123,8 @@ window.addEventListener('error', function (e) { window.fstError((e.message || e)
 <script src="js/airlines.js"></script>
 <script src="js/data.js"></script>
 <script src="js/brand.js"></script>
+<script src="js/config.js"></script>
+<script src="js/economy.js"></script>
 <script src="js/physics.js"></script>
 <script src="js/ops.js"></script>
 <script src="js/instruments.js"></script>
@@ -141,7 +144,9 @@ window.addEventListener('error', function (e) { window.fstError((e.message || e)
 <script src="js/flight.js"></script>
 <script src="js/showroom.js"></script>
 <script src="js/menuscene.js"></script>
+<script src="js/online.js"></script>
 <script src="js/screens.js"></script>
+<script src="js/account.js"></script>
 <script src="js/multi.js"></script>
 <script src="js/app.js"></script>
 </body>

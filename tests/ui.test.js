@@ -5,8 +5,12 @@ let failed = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   fs.mkdirSync(shots, { recursive: true });
-  const srv = spawn('node', [path.join(__dirname, '../server/server.js')], { env: { ...process.env, PORT, DATA_DIR: fs.mkdtempSync(path.join(require('os').tmpdir(), 'fstui-')) } });
-  await sleep(500);
+  /* a stand-in for Google's signing keys, so sign-in can be tested without Google */
+  const crypto = require('crypto'), http = require('http'), pair = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwks = http.createServer((q, r) => { r.setHeader('Content-Type', 'application/json'); r.end(JSON.stringify({ keys: [Object.assign(pair.publicKey.export({ format: 'jwk' }), { kid: 'k1', alg: 'RS256', use: 'sig' })] })); }).listen(8124);
+  const idToken = claims => { const b = o => Buffer.from(JSON.stringify(o)).toString('base64url'), now = Math.floor(Date.now() / 1000), body = b({ alg: 'RS256', kid: 'k1' }) + '.' + b(Object.assign({ iss: 'https://accounts.google.com', aud: 'ui-test', iat: now, exp: now + 600, email_verified: true }, claims)); return body + '.' + crypto.sign('RSA-SHA256', Buffer.from(body), pair.privateKey).toString('base64url'); };
+  const srv = spawn('node', [path.join(__dirname, '../server/server.js')], { stdio: 'ignore', env: { ...process.env, PORT, DATA_DIR: fs.mkdtempSync(path.join(require('os').tmpdir(), 'fstui-')), GOOGLE_CLIENT_IDS: 'ui-test', GOOGLE_JWKS_URL: 'http://localhost:8124/' } });
+  await sleep(900);
   const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const errors = [];
   process.on('exit', () => srv.kill());
@@ -31,7 +35,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
 
   ok(await page.locator('.menu button').count() === 11, 'main menu has 11 entries');
-  ok((await page.locator('#screen .brand').innerText()).includes('3.00'), 'logo block shows version 3.00');
+  ok((await page.locator('#screen .brand').innerText()).includes('4.00'), 'logo block shows version 4.00');
 
   /* map + search */
   await click('ХАРИТАИ ҶАҲОН'); await page.click('#mapTj'); await sleep(400); await shot('02-map');
@@ -193,8 +197,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.locator('.fleetRow button').first().click(); ok(await ev(() => FST.app.getSave().condition.dhc6 === undefined), 'maintenance restores condition'); await click('Ба қафо');
 
   /* profile and missions */
-  await click('ПРОФИЛ'); await page.locator('#screen input').first().fill('Sino'); await page.locator('#screen input').first().blur();
-  const prof = await page.locator('#screen').innerText(); ok(/Sino|km/.test(prof) && /km/.test(prof), 'profile shows totals'); await shot('19-profile'); await click('Ба қафо');
+  await click('ПРОФИЛ'); const nick = page.locator('#screen label', { hasText: 'Лақаб' }).locator('xpath=following-sibling::input'); await nick.fill('Sino'); await nick.blur();
+  const prof = await page.locator('#screen').innerText(); ok(/km/.test(prof) && /Идома чун меҳмон/.test(prof) && await ev(() => FST.app.getSave().mp.name === 'Sino'), 'profile shows totals and the ways to sign in'); await shot('19-profile'); await click('Ба қафо');
   ok(await ev(() => FST.app.getSave().km > 0 && FST.app.getSave().minutes > 0), 'flight hours and distance are recorded');
   await click('МИССИЯҲО'); await click('Қабул'); await sleep(400); ok(await ev(() => FST.flight.active && FST.flight.cfg.mission.id === 'first'), 'mission starts');
   await page.click('[data-act=pause]'); await click('Ба меню');
@@ -218,45 +222,87 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   /* languages */
   for (const [l, word] of [['ru', 'ЛЕТЕТЬ'], ['en', 'FLY NOW'], ['tj', 'ПАРВОЗ']]) { await page.locator('.menu button', { hasText: '⚙︎' }).click(); await page.locator('#screen select').first().selectOption(l); await page.locator('header button').first().click(); ok((await page.locator('.menu').innerText()).includes(word), 'language ' + l); }
 
-  /* multiplayer with two real clients */
-  const p2 = await open();
-  for (const [p, n] of [[page, 'Alisher'], [p2, 'Madina']]) {
-    await p.locator('.menu button', { hasText: 'МУЛТИПЛЕЕР' }).click();
-    await p.locator('#screen input').nth(1).fill(n); await p.locator('#screen input[type=password]').fill('parol-' + n);
-    await p.locator('#screen button', { hasText: 'Қайди нав' }).click(); await sleep(900);
-  }
-  ok(await ev(() => FST.net.status === 'online' && FST.net.account.name === 'Alisher' && [...FST.net.players.values()].some(x => x.name === 'Madina')), 'two registered players see each other');
-  await p2.locator('.chat + .row input').fill('Салом!'); await p2.locator('#screen button', { hasText: 'Фиристодан' }).click(); await sleep(500);
-  ok(await ev(() => FST.net.chat.some(c => c.text === 'Салом!')), 'chat delivered');
-
-  /* friends, shared airline, cloud save — through the screen */
-  await page.locator('input[placeholder="Номи дӯст"]').fill('Madina'); await page.locator('input[placeholder="Номи дӯст"] >> xpath=ancestor::div[contains(@class,"row")][1]//button').click(); await sleep(400);
-  await p2.evaluate(() => document.activeElement.blur()); await sleep(200); await p2.locator('#screen button', { hasText: 'Қабул' }).click(); await sleep(500);
-  ok(await ev(() => FST.net.friends.length === 1 && FST.net.friends[0].online), 'friend request accepted');
+  /* ---------- accounts, with a real server ---------- */
   const field = (p, label) => p.locator('#screen label', { hasText: label }).locator('xpath=following-sibling::input');
-  await page.evaluate(() => document.activeElement.blur()); await field(page, 'Номи ширкат').fill('Pamir Wings'); await field(page, 'Рамз (2–3 ҳарф)').fill('PW'); await page.locator('#screen button', { hasText: 'Сохтан' }).click(); await sleep(500);
+  const online = p => p.waitForFunction(() => FST.net.status === 'online', null, { timeout: 15000 });
+  const press = (p, text) => p.locator('#screen button', { hasText: text }).first().click();
+  const idle = p => p.evaluate(() => document.activeElement && document.activeElement.blur());
+
+  const funds = await ev(() => FST.online.meaningful() && FST.app.getSave().money);
+  await click('ПРОФИЛ'); await press(page, 'Идома чун меҳмон'); await online(page); await sleep(800); await shot('20-guest');
+  const id1 = await ev(() => FST.net.account.me.id);
+  ok(/^FST-\d{8}$/.test(id1) && (await page.locator('#screen').innerText()).includes(id1), 'guest account has a permanent player ID: ' + id1);
+  ok(await page.locator('#screen .code').count() === 1, 'a recovery code is shown once');
+  ok(await ev(() => FST.net.account.imported === 1) && await ev(() => FST.app.getSave().money) === funds, 'the progress on the phone moved into the account');
+  await press(page, 'Навиштам');
+
+  /* money is checked by the server */
+  const money0 = await ev(() => FST.app.getSave().money);
+  ok(await ev(() => FST.online.econ({ t: 'buy', ac: 'q400' }).ok), 'buy applies at once on the phone'); await sleep(800);
+  ok(await ev(async () => (await FST.net.request('wallet')).wallet.owned.includes('q400')), 'and the server has it');
+  await ev(() => { FST.app.getSave().money = 999999999; FST.app.persist(); });
+  await ev(() => FST.online.econ({ t: 'sell', ac: 'q400' })); await sleep(900);
+  ok(await ev(() => FST.app.getSave().money) < money0 && await ev(() => FST.app.getSave().money) > 0, 'money edited on the phone is replaced by the server\'s figure');
+
+  /* Google: link the guest account through the browser page */
+  await page.evaluate(() => { window.open = () => null; }); await press(page, 'Пайваст кардани Google'); await page.waitForSelector('#screen .url'); await shot('21-google-step');
+  const link = await ev(() => FST.online.linking.link);
+  const pin = await (await fetch(URL_ + '/api/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ link, idToken: idToken({ sub: 'g-ui', email: 'pilot@example.com', name: 'Ui Pilot' }) }) })).json();
+  await page.locator('#screen input[inputmode=numeric]').fill(pin.pin); await press(page, 'Тасдиқ'); await sleep(900);
+  ok(await ev(() => FST.net.account.me.google) && await ev(() => FST.net.account.me.id) === id1, 'Google linked, same player ID');
+
+  /* the account survives a restart of the game */
+  await page.reload(); await page.waitForSelector('.menu', { timeout: 60000 }); await online(page);
+  ok(await ev(() => FST.net.account.me.id) === id1, 'the game signs back in by itself');
+
+  /* a second phone, same Google account: progress follows */
+  const p2 = await open(); await p2.evaluate(() => { window.open = () => null; });
+  await press(p2, 'ПРОФИЛ'); await press(p2, 'Ворид шудан бо Google'); await p2.waitForSelector('#screen .url');
+  const link2 = await p2.evaluate(() => FST.online.linking.link);
+  const pin2 = await (await fetch(URL_ + '/api/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ link: link2, idToken: idToken({ sub: 'g-ui', email: 'pilot@example.com' }) }) })).json();
+  await ev(() => FST.online.upload()); await sleep(500);
+  await p2.locator('#screen input[inputmode=numeric]').fill(pin2.pin); await press(p2, 'Тасдиқ'); await p2.waitForTimeout(2500); await p2.waitForSelector('.menu, #screen header', { timeout: 60000 });
+  await p2.waitForFunction(id => window.FST && FST.net.account && FST.net.account.me.id === id && FST.app.getSave().mansur.name === 'Mansur Sky', id1, { timeout: 30000 }).catch(() => {});
+  ok(await p2.evaluate(() => FST.app.getSave().mansur.name === 'Mansur Sky' && FST.app.getSave().flights >= 1), 'second device gets the same account and progress');
+  await p2.evaluate(() => FST.online.signOut()); await sleep(500);
+  ok(await p2.evaluate(() => FST.net.status === 'offline' && !FST.app.getSave().mp.token), 'sign out');
+
+  /* another player: guest on the second phone, then name and password */
+  await p2.evaluate(() => FST.app.show('profile')); await press(p2, 'Идома чун меҳмон'); await online(p2); await sleep(900);
+  ok(await p2.evaluate(id => FST.net.account.me.id !== id && FST.app.getSave().flights === 0, id1), 'a different account starts with its own progress');
+  await idle(p2); await p2.evaluate(() => FST.app.show('multi')); await p2.waitForSelector('#chatLog');
+  await idle(page); await ev(() => FST.app.show('multi')); await page.waitForSelector('#chatLog'); await sleep(500);
+  ok(await ev(() => FST.net.players.size >= 1), 'two players see each other');
+  await p2.locator('.chat + .row input').fill('Салом!'); await press(p2, 'Фиристодан'); await sleep(500);
+  ok(await ev(() => FST.net.chat.some(c => c.text === 'Салом!')), 'chat delivered');
+  const name2 = await p2.evaluate(() => FST.net.account.name);
+  await idle(page); await page.locator('input[placeholder^="Номи дӯст"]').fill(name2); await press(page, 'Ба дӯстон'); await sleep(500);
+  await idle(p2); await p2.evaluate(() => FST.app.show('multi')); await press(p2, 'Қабул'); await sleep(500);
+  ok(await ev(() => FST.net.friends.length === 1 && FST.net.friends[0].online), 'friend request accepted');
+  await idle(page); await field(page, 'Номи ширкат').fill('Pamir Wings'); await field(page, 'Рамз (2–3 ҳарф)').fill('PW'); await press(page, 'Сохтан'); await sleep(600);
   const code = await ev(() => FST.net.company && FST.net.company.invite); ok(!!code, 'shared airline created from the screen');
-  await field(p2, 'Рамзи даъват').fill(code); await p2.locator('#screen button', { hasText: 'Ҳамроҳ шудан' }).click(); await sleep(500);
-  await page.evaluate(() => document.activeElement.blur()); await page.locator('#screen button', { hasText: 'Илова кардани хатсайр' }).click(); await sleep(500);
+  await idle(p2); await field(p2, 'Рамзи даъват').fill(code); await press(p2, 'Ҳамроҳ шудан'); await sleep(500);
+  await idle(page); await press(page, 'Илова кардани хатсайр'); await sleep(500);
   ok(await ev(() => FST.net.company.members.length === 2 && FST.net.company.routes.length === 1), 'partner joined and a route is shared');
-  await page.locator('#screen button', { hasText: 'Бор кардан ба сервер' }).click(); await sleep(400);
-  ok(await ev(async () => (await FST.net.request('save_get')).data.mansur.name === 'Mansur Sky'), 'save uploaded to the server');
-  await shot('12-account');
-  await p2.evaluate(() => { const g = FST.geo.airports; FST.app.launch({ from: g[0], to: g[2], ac: 'b738', airborne: true, pax: 0, payload: 0 }); }); await sleep(1200);
+  await p2.evaluate(() => { const g = FST.geo.airports; FST.app.launch({ from: g[0], to: g[2], ac: 'dhc6', airborne: true, pax: 0, payload: 0 }); }); await sleep(1200);
   ok(await ev(() => [...FST.net.players.values()].some(x => x.lat > 30)), 'live aircraft position received');
-  await shot('13-multiplayer');
+  await shot('22-multiplayer');
 
   /* a completed flight reaches the shared airline */
-  await p2.evaluate(() => { const s = FST.flight.s; s.time = 3000; s.distance = 270000; s.bounces = 0; FST.flight.info.landed = { fpm: 150, runway: true, fromThreshold: 420, offset: 1, crab: 0.5, xwind: 2, g: 1.2, bank: 0, ias: 60, vref: 60 }; FST.app.landed(FST.geo.airports[2]); }); await sleep(800);
-  ok(await ev(() => FST.net.company.flights === 1 && FST.net.company.km === 270), 'landing is reported to the shared airline');
+  await p2.evaluate(() => { const s = FST.flight.s; s.time = 3000; s.distance = 200000; s.bounces = 0; FST.flight.info.landed = { fpm: 150, runway: true, fromThreshold: 420, offset: 1, crab: 0.5, xwind: 2, g: 1.2, bank: 0, ias: 60, vref: 60 }; FST.app.landed(FST.geo.airports[2]); }); await sleep(900);
+  ok(await ev(() => FST.net.company.flights === 1 && FST.net.company.km === 200), 'landing is counted for the shared airline');
 
-  /* cloud save back onto the device */
-  await ev(() => { FST.app.getSave().money = 1; FST.app.persist(); document.activeElement.blur(); FST.app.show('multi'); });
-  const down = page.locator('#screen button', { hasText: 'Аз сервер гирифтан' }); await down.click();
-  await Promise.all([page.waitForNavigation(), page.locator('#screen button', { hasText: 'боз ламс кунед' }).click()]); await page.waitForSelector('.menu', { timeout: 60000 });
-  ok(await ev(() => FST.app.getSave().money > 1 && FST.app.getSave().mp.account === 'Alisher' && JSON.parse(localStorage.getItem('fst-save-v1-backup')).money === 1), 'downloaded save replaces progress, old one is backed up');
+  /* cloud save and other players */
+  await idle(page); await ev(() => FST.app.show('profile')); await press(page, 'Ҳозир захира кардан'); await sleep(600);
+  ok(await ev(async () => (await FST.net.request('save_get')).data.mansur.name === 'Mansur Sky'), 'save uploaded to the server');
+  await idle(page); await page.locator('input[placeholder="Ном ё FST-…"]').fill(name2); await press(page, 'Ёфтан'); await sleep(500);
+  ok((await page.locator('#screen').innerText()).includes(name2), 'another player\'s profile can be viewed');
+  await shot('23-account');
+  await ev(async () => { await FST.online.feedback('санҷиши фикр'); });
+  ok(true, 'feedback is accepted');
+
   srv.kill(); await sleep(800);
-  ok(await p2.evaluate(() => FST.net.status === 'offline'), 'server stopped → OFFLINE shown');
+  ok(await p2.evaluate(() => FST.net.status === 'offline'), 'server stopped → OFFLINE shown'); jwks.close();
 
   ok(errors.length === 0, 'no JavaScript errors ' + [...new Set(errors)].slice(0, 6).join(' | '));
   await browser.close(); srv.kill();

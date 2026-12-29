@@ -330,6 +330,7 @@
       if (e.type === 'bounce') F.audio.thud(false);
       if (e.type === 'flameout') say(F.t('lowFuel'), 5000);
       if (e.type === 'pushbackDone') say(F.t('pushbackDone'), 7000);
+      if (e.type === 'fault') F.online.report('physics', 'flight state reset after a non-finite value', fl.spec.id + ' alt ' + Math.round(s.alt));
       if (e.type === 'crash') { F.audio.thud(true); const key = { gear: 'gearC', bank: 'bankC' }[e.why] || e.why; setTimeout(() => { if (fl.active) F.app.crashed(F.t(key)); }, 1200); }
     }
   }
@@ -428,7 +429,7 @@
       const parked = s.onGround && s.gs < 0.5 && s.parking && !s.push; // time may run faster while waiting at the stand
       if (s.agl < 250 && !s.ap.on && !parked && fl.rate > 2) fl.rate = 1;
       const nearRidge = s.agl < 1200 && s.ground > 1500 ? 0.15 : 0;
-      if (F.net.status === 'online') fl.rate = 1; // everyone online shares the same clock
+      if (F.net.status === 'online' && F.net.players.size) fl.rate = 1; // flying with others: everyone shares the same clock
       const env = { wind, turb: Math.min(1, wx.turb + nearRidge * (wx.wind / 8)), gust: wx.gust, shear: wx.shear, surface: world.surface() };
       for (let i = 0; i < fl.rate; i++) { if (s.push) O.stepPushback(s, dt); P.advance(s, dt, env); }
       world.env.hour = (world.env.hour + dt * fl.rate / 3600) % 24; // the sun moves with the flight clock: sunrise and sunset happen en route

@@ -11,6 +11,7 @@
     v: 1, money: 12000000, xp: 0, owned: ['dhc6'], rented: [], selected: 'dhc6', airline: 'mansur', rep: 50,
     mansur: { name: 'Mansur Air', c1: '#0f7a5a', c2: '#e8b93c', code: 'MA', shape: 'mountain', price: 100, pilots: 1, crew: 2, routes: [], terminals: {} },
     missions: [], ach: [], history: [], flights: 0, lz: [], friends: [],
+    owner: '', queues: {}, sync: {}, dirty: 0, // the signed-in account, what it has not sent yet and the cloud version last seen
     paint: {}, custom: [], condition: {}, minutes: 0, km: 0,
     settings: { lang: 'tj', quality: 'medium', sound: true, weather: 'clear', hour: 11, season: 'winter', invert: false,
       sens: 1, rudSens: 1, deadZone: 0.05, response: 'real', voice: true, start: 'runway', panel2d: false, hudMap: true, hudData: true, hudExtra: true, hudGuide: true, hudCtx: true },
@@ -20,21 +21,14 @@
   /* a stored save from any earlier version, completed with the fields added since; null if it is not a save */
   function upgrade(raw) {
     if (!raw || raw.v !== 1) return null;
-    const out = Object.assign(fresh(), raw); for (const k of ['mansur', 'settings', 'mp', 'plan']) out[k] = Object.assign(fresh()[k], raw[k]);
+    const out = Object.assign(fresh(), raw); for (const k of ['mansur', 'settings', 'mp', 'plan', 'queues', 'sync']) out[k] = Object.assign(fresh()[k], raw[k]);
     return out;
   }
   try { save = upgrade(JSON.parse(localStorage.getItem(KEY))) || save; } catch (e) { stored = false; }
-  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { stored = false; } };
+  /* quiet: the change came from the server, or is not part of the progress */
+  const persist = quiet => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { stored = false; } if (!quiet) F.online.changed(); };
   F.settings = () => save.settings;
-  /* replace the progress on this device with a downloaded save; the old one is kept as a backup */
-  function restore(data) {
-    const next = upgrade(data);
-    if (!next || !Array.isArray(next.owned) || !Array.isArray(next.lz)) return false;
-    next.mp = save.mp;
-    try { localStorage.setItem(KEY + '-backup', JSON.stringify(save)); localStorage.setItem(KEY, JSON.stringify(next)); } catch (e) { return false; }
-    location.reload(); return true;
-  }
-  let multiView;
+  let multiView, accountView;
 
   let world, terrain, map, ui, screen = 'home', mapFlight = false, lastFlight = null;
   const level = () => 1 + Math.floor(Math.sqrt(save.xp / 150));
@@ -78,8 +72,9 @@
     return { a, b, spec, km, hours, short, range, ok: !short && !range };
   }
   const hm = hrs => Math.floor(hrs) + ':' + String(Math.round((hrs % 1) * 60) % 60).padStart(2, '0');
-  const baseFare = km => 30 + km * 0.11;
-  const demand = (spec, km, toId) => Math.max(0.15, Math.min(1, 1.25 - save.mansur.price / 200 + (save.rep - 50) / 200 + (save.mansur.terminals[toId] || 0) * 0.05));
+  const demand = (spec, km, toId) => F.economy.demand(save, toId);
+  /* one money transaction through the shared rules (and the server, when signed in) */
+  function tx(change) { const r = F.online.econ(change); if (r.error) toast(r.error === 'noMoney' ? t('noMoney') : '✗ ' + r.error); return r; }
 
   /* ---------- screens ---------- */
   const SCREENS = {
@@ -92,7 +87,7 @@
         h('div', { class: 'form' },
           field(t('from'), select(sel.from, aps, set(v => sel.from = v))), field(t('to'), select(sel.to, aps, set(v => sel.to = v))),
           field(t('airline'), select(save.airline, airlines().map(a => [a.id, a.name]), set(v => save.airline = v))),
-          field(t('plane'), select(save.selected, F.aircraft.map(a => [a.id, a.name + (save.owned.includes(a.id) ? ' ★' : '')]), set(v => save.selected = v))),
+          field(t('plane'), select(save.selected, F.aircraft.filter(a => !a.hidden || save.owned.includes(a.id)).map(a => [a.id, a.name + (save.owned.includes(a.id) ? ' ★' : '')]), set(v => save.selected = v))),
           field(t('mode'), select(sel.mode, [['free', t('free')], ['biz', t('biz')]], set(v => sel.mode = v))),
           field(t('weather'), select(save.settings.weather, WEATHERS.map(w => [w, t(w)]), set(v => { save.settings.weather = v; apply('weather'); }))),
           field(t('startAt'), select(save.settings.start, startOptions(), set(v => save.settings.start = v)))),
@@ -133,6 +128,8 @@
         h('div', { class: 'card' }, bars.map(x => x.el)), h('h3', {}, t('seat')), grid, h('div', { class: 'row' }, btn(t('skip'), () => step(3)), startB)];
     },
     multi() { return multiView(); },
+    profile() { return accountView(); },
+    news() { return accountView.news(); },
     airports() {
       const tag = a => a.type === 'fiction' ? h('span', { class: 'tag fiction' }, t('fiction')) : h('span', { class: 'tag' + (a.type === 'field' ? '' : ' real') }, a.type === 'field' ? t('field') : a.type === 'intl' ? t('intlAp') : t('real'));
       return [header(t('airports')), h('div', { class: 'cards' }, geo.airports.map(a => h('div', { class: 'card' }, h('h2', {}, a.name[F.lang]), tag(a),
@@ -143,7 +140,8 @@
       const s = save.settings, set = (k, fn) => v => { s[k] = fn ? fn(v) : v; persist(); apply(k); rerender(); };
       const toggle = k => select(s[k] ? '1' : '0', [['1', t('on')], ['0', t('off')]], set(k, v => v === '1'));
       let armed = false;
-      const reset = btn(t('reset'), () => { if (!armed) { armed = true; reset.textContent = t('confirm'); return; } save = fresh(); persist(); apply('lang'); apply('quality'); show('home'); });
+      /* a signed-in player's progress lives in the account: sign out first, so nothing is erased there by mistake */
+      const reset = btn(t('reset'), () => { if (!armed) { armed = true; reset.textContent = t('confirm'); return; } const keep = save.mp; save = fresh(); save.mp = Object.assign(keep, { token: '', account: '' }); F.net.disconnect(); persist(true); apply('lang'); apply('quality'); show('home'); });
       return [F.flight.active ? h('header', {}, h('h2', {}, t('settings')), btn(t('resume'), resume, 'gold')) : header(t('settings')),
         h('div', { class: 'form' },
           field(t('lang'), select(s.lang, [['tj', 'Тоҷикӣ'], ['ru', 'Русский'], ['en', 'English']], set('lang'))),
@@ -183,24 +181,14 @@
   };
 
   /* ---------- economy ---------- */
-  function rent(spec) { const c = spec.price * 0.0009; if (save.money < c) return toast(t('noMoney')); save.money -= c; save.rented.push(spec.id); persist(); rerender(); }
-  function flightEconomy(spec, km, pax, fuelKg, toId) {
-    const revenue = pax * baseFare(km) * save.mansur.price / 100, fuel = fuelKg * 0.9;
-    const salaries = 600 + save.mansur.crew * 150, fees = spec.mtow / 1000 * 8 * (1 - (save.mansur.terminals[toId] || 0) * 0.05);
-    return { revenue, fuel, salaries, fees, profit: revenue - fuel - salaries - fees };
-  }
+  function rent(spec) { tx({ t: 'rent', ac: spec.id }); rerender(); }
   function runDay() {
-    const m = save.mansur; let total = 0, flown = 0;
-    const wages = m.pilots * 900 + m.crew * 300;
-    for (const r of m.routes) {
-      const spec = F.getAircraft(r.ac), n = r.n || 1; if (!save.owned.includes(r.ac) || flown + n > m.pilots * 2) continue;
-      if (m.crew < Math.ceil(spec.seats / 50) || ui.condition(r.ac) < 30) continue; // no crew, or grounded until serviced
-      const a = airport(r.from), b = airport(r.to), km = geo.haversine(a.lat, a.lon, b.lat, b.lon) / 1000;
-      const e = flightEconomy(spec, km, Math.round(spec.seats * demand(spec, km, b.id)), F.flight.fuelFor(spec, km), b.id);
-      total += (e.revenue - e.fuel - e.fees) * n; flown += n; save.condition[r.ac] = Math.max(0, ui.condition(r.ac) - 4 * n);
-    }
-    total -= wages; save.money += total; if (flown) save.rep = Math.min(100, save.rep + 0.3 * flown); persist(); rerender();
-    toast(`${t('flightsDone')}: ${flown} · ${t('profit')}: ${money(total)}`);
+    const m = save.mansur, real = id => geo.airports.some(a => a.id === id && a.type !== 'fiction');
+    const routes = m.routes.filter(r => real(r.from) && real(r.to)); if (!routes.length) return toast(t('addRoute'));
+    const r = tx({ t: 'day', price: m.price, routes: routes.map(x => ({ from: x.from, to: x.to, ac: x.ac, n: x.n || 1 })) });
+    if (r.ok) m.routes = routes;
+    rerender();
+    if (r.ok) toast(`${t('flightsDone')}: ${r.info.flown} · ${t('profit')}: ${money(r.info.total)}`);
   }
   function addFuel(kg) {
     const fl = F.flight; if (!fl.s || !(kg > 0)) return;
@@ -210,38 +198,25 @@
     const s = F.flight.s, add = F.flight.spec.fuelMax * 0.9 - s.fuel; if (add <= 0) return toast('⛽ ✓');
     addFuel(add); toast('⛽ +' + Math.round(add) + ' kg');
   }
-  function achieve(id) { if (!save.ach.includes(id)) { save.ach.push(id); save.xp += 50; persist(); toast('🏅 ' + L(F.achievements[id])); } }
+  function achieve(id) { if (!save.ach.includes(id) && F.online.econ({ t: 'ach', id }).ok) toast('🏅 ' + L(F.achievements[id])); }
 
   function landed(at) {
     const fl = F.flight, s = fl.s, cfg = fl.cfg, I = fl.info, e = I.landed, spec = fl.spec;
     const onDest = !!at && at.id === cfg.to.id && !!e.runway, min = Math.round(s.time / 60), km = s.distance / 1000;
     const rows = [[t('landingRate'), e.fpm + ' fpm'], [t('dist'), km.toFixed(0) + ' km'], [t('dur'), min + ' min'], [t('to'), at ? at.name[F.lang] : '—']];
     const score = F.ops.scoreLanding(Object.assign({}, e, { bounces: s.bounces }));
-    save.flights++; save.minutes += s.time / 60; save.km += km;
-    if (save.owned.includes(spec.id)) save.condition[spec.id] = Math.max(0, ui.condition(spec.id) - 3 - Math.max(0, e.fpm - 250) / 30);
     save.history.push({ from: cfg.from.id, to: at ? at.id : '—', ac: spec.id, fpm: e.fpm, min, grade: score.grade }); if (save.history.length > 30) save.history.shift();
-    if (e.runway) save.xp += Math.round(20 + km * 0.3 + score.score * 0.4);
+    const m = cfg.mission, biz = !!cfg.biz;
+    const r = tx({ t: 'flight', from: cfg.from.id, to: cfg.to.id, at: at ? at.id : null, ac: spec.id, runway: !!e.runway, minutes: s.time / 60, km, fpm: e.fpm, score: score.score,
+      maxG: s.maxG, maxBank: s.maxBank, violations: I.violations, beltsInTurb: !!I.beltsInTurb, biz, pax: biz ? cfg.pax : 0, fuel: biz ? Math.max(0, I.startFuel - s.fuel) : 0,
+      mission: m ? m.id : null, way: I.way || 0, climb: I.maxClimb || 0 });
+    cfg.biz = false;
+    if (r.ok && r.info.eco) { const x = r.info.eco; rows.push([t('satisf'), r.info.sat + '%'], [t('income'), money(x.revenue)], [t('fuelCost'), money(-x.fuel)], [t('salary'), money(-x.salaries)], [t('fees'), money(-x.fees)], [t('profit'), money(x.profit)]); }
+    if (m) { rows.push([t('mission'), r.ok && r.info.mission ? '✓ ' + t('done') : '✗']); if (r.ok && r.info.reward != null) rows.push(['+', money(r.info.reward) + ' · ' + r.info.xp + ' XP']); }
     if (onDest && at.type === 'intl') achieve('intl'); if (save.flights >= 10) achieve('ten');
-    let sat = 90 - Math.max(0, e.fpm - 180) / 8 - Math.max(0, s.maxG - 1.4) * 40 - Math.max(0, s.maxBank - 30) - I.violations * 10 - (onDest ? 0 : 40) + Math.min(10, save.mansur.crew * 2) - Math.max(0, save.mansur.price - 120) / 4;
-    if (!I.beltsInTurb) sat -= 8; // turbulence with the seat-belt sign off
-    sat = Math.round(Math.max(0, Math.min(100, sat)));
-    if (cfg.biz) {
-      const used = Math.max(0, I.startFuel - s.fuel), eco = flightEconomy(spec, km, onDest ? cfg.pax : 0, used, cfg.to.id);
-      save.money += eco.profit; save.rep = Math.max(0, Math.min(100, save.rep + (sat - 65) / 10 - I.violations * 2));
-      rows.push([t('satisf'), sat + '%'], [t('income'), money(eco.revenue)], [t('fuelCost'), money(-eco.fuel)], [t('salary'), money(-eco.salaries)], [t('fees'), money(-eco.fees)], [t('profit'), money(eco.profit)]);
-      cfg.biz = false; save.rented = save.rented.filter(x => x !== spec.id);
-    } else if (I.violations) save.rep = Math.max(0, save.rep - 2 * I.violations);
-    const m = cfg.mission;
-    if (m) {
-      const done = onDest && (!m.way || I.way >= m.way.length) && (!m.climb || I.maxClimb >= m.climb);
-      rows.push([t('mission'), done ? '✓ ' + t('done') : '✗']);
-      if (done && !save.missions.includes(m.id)) { save.missions.push(m.id); save.money += m.reward; save.xp += m.xp; rows.push(['+', money(m.reward) + ' · ' + m.xp + ' XP']); }
-    }
     persist(); fl.paused = true; show('result', { rows, score, stay: true });
-    // signed in: the flight also counts for the online profile and the shared airline (the server checks it is plausible)
-    if (F.net.account && at && e.runway) F.net.request('flight', { from: cfg.from.id, to: at.id, minutes: s.time / 60, km }).then(r => { if (F.net.account) F.net.account.profile = r.profile; }, () => {});
   }
-  function crashed(why) { F.flight.paused = true; if (F.flight.cfg.biz) { save.rep = Math.max(0, save.rep - 10); save.money -= F.flight.spec.price * 0.002; save.rented = save.rented.filter(x => x !== F.flight.spec.id); persist(); } show('crash', why); }
+  function crashed(why) { const fl = F.flight; fl.paused = true; if (fl.cfg.biz) { tx({ t: 'crash', ac: fl.spec.id, biz: true }); fl.cfg.biz = false; } show('crash', why); }
 
   /* ---------- flight lifecycle ---------- */
   function launch(cfg) {
@@ -303,6 +278,13 @@
     geo.addAirport(a); return a;
   }
 
+  /* another account or a cloud copy may bring its own landing zones */
+  function syncZones() {
+    for (const a of geo.airports.filter(a => a.icao === 'LZ' && /^U[A-Z0-9]+$/.test(a.id))) geo.removeAirport(a.id);
+    save.lz.forEach((r, i) => registerLZ(r, i + 1));
+    if (terrain) terrain.clear();
+  }
+
   function apply(k) {
     const s = save.settings;
     F.lang = s.lang; F.audio.enabled = s.sound; F.audio.voice = s.voice;
@@ -316,9 +298,13 @@
 
   /* ---------- boot ---------- */
   function boot() {
-    ui = F.screens({ h, btn, select, field, header, show, rerender, persist, toast, money, t, L, save: () => save, level, openMap, rent, plan, runDay, launch, airport, stored: () => stored });
-    multiView = F.multiScreen({ h, btn, select, field, header, show, resume, rerender, persist, toast, t, save: () => save, launch, airport, curAirline, restore });
-    Object.assign(SCREENS, { home: ui.home, aircraft: ui.aircraft, airlines: ui.airlines, manage: ui.manage, career: ui.career, missions: ui.missions, profile: ui.profile });
+    ui = F.screens({ h, btn, select, field, header, show, rerender, persist, toast, money, t, L, tx, save: () => save, level, openMap, rent, plan, runDay, launch, airport, stored: () => stored });
+    multiView = F.multiScreen({ h, btn, select, field, header, show, resume, rerender, persist, toast, t, save: () => save, launch, airport, curAirline });
+    accountView = F.accountScreen({ h, btn, field, header, show, rerender, persist, toast, t, save: () => save, localProfile: () => ui.profile() });
+    Object.assign(SCREENS, { home: ui.home, aircraft: ui.aircraft, airlines: ui.airlines, manage: ui.manage, career: ui.career, missions: ui.missions });
+    /* redraw when something arrives from the server, unless the player is typing or flying */
+    F.online.init({ save: () => save, persist, fresh, toast, apply: () => { apply('lang'); apply('quality'); apply('weather'); }, syncZones, airlineName: () => curAirline().name,
+      redraw: () => { if (['profile', 'multi', 'news', 'home', 'manage'].includes(screen) && !F.multiScreen.busy()) rerender(); } });
     apply();
     $('rotGo').onclick = () => $('rotate').classList.add('off');
     const bar = $('progBar'), pct = $('progPct'), txt = $('loadTxt'); txt.textContent = t('loading') + ' · ' + t('version') + ' ' + F.brand.VERSION;
@@ -359,6 +345,7 @@
         bindMap();
         load.target = 55;
         F.net.onChange = type => {
+          F.online.onNet(type);
           const c = F.net.chat[F.net.chat.length - 1], log = $('chatLog');
           if (screen === 'multi' && type !== 'state') {
             if (type === 'status' || !F.multiScreen.busy()) rerender();
@@ -378,7 +365,7 @@
           if (!hangar) world.scene.render();
           if (!loaded) {
             load.target = Math.max(load.target, 55 + Math.round((terrain.progress || 0) * 40));
-            if (terrain.ready) { loaded = true; load.target = 100; show('home'); }
+            if (terrain.ready) { loaded = true; load.target = 100; show('home'); F.online.start(); }
           }
           if (!$('mapWrap').classList.contains('hidden') && F.net.status === 'online') map.draw();
         });

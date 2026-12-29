@@ -380,6 +380,7 @@
     return { along: e * p.s + n * p.c, across: e * p.c - n * p.s };
   }
   function addAirport(a) { airports.push(a); pads = airports.map(padInfo); }
+  function removeAirport(id) { const i = airports.findIndex(a => a.id === id); if (i >= 0) { airports.splice(i, 1); pads = airports.map(padInfo); } }
 
   function height(lat, lon) {
     let h = rawHeight(lat, lon);
@@ -441,6 +442,6 @@
     const score = e => Math.min(e.margin, 40) + (windSpd || 0) * 8 * Math.cos(((windFrom || 0) - e.hdg) * D2R);
     const ends = runwayEnds(a); return score(ends[0]) >= score(ends[1]) ? ends[0] : ends[1];
   }
-  F.geo = { meander, runwayEnds, bestRunway, D2R, MLAT, MLON, places, regions, airports, rivers, ridges, peaks, lakes, roads, border, bounds: B, height, waterAt, noise, hash, haversine, bearing, offset, rwyCoords, segDist, addAirport, build, real, applyWorld, demHeight, decode, settlementNear, districtAt, regionAt };
+  F.geo = { meander, runwayEnds, bestRunway, D2R, MLAT, MLON, places, regions, airports, rivers, ridges, peaks, lakes, roads, border, bounds: B, height, waterAt, noise, hash, haversine, bearing, offset, rwyCoords, segDist, addAirport, removeAirport, build, real, applyWorld, demHeight, decode, settlementNear, districtAt, regionAt };
   if (typeof module !== 'undefined') module.exports = F.geo;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -30,7 +30,7 @@
   }
 
   F.screens = function (api) {
-    const { h, btn, select, field, header, show, rerender, persist, toast, money, t, L } = api;
+    const { h, btn, select, field, header, show, rerender, persist, toast, money, t, L, tx } = api;
     const save = () => api.save();
     const level = () => api.level();
     const rankName = () => L(RANKS.filter(r => level() >= r[0]).pop()[1]);
@@ -70,7 +70,7 @@
       const list = h('div', { class: 'sr-list' });
       for (const cat of ['boeing', 'airbus', 'regional']) {
         list.append(h('small', {}, t('cat_' + cat)));
-        for (const x of F.aircraft.filter(x => category(x) === cat)) list.append(btn((save().owned.includes(x.id) ? '★ ' : '') + x.name.replace(/^(Boeing|Airbus) /, ''), () => { sr.id = x.id; sr.draft = null; rerender(); }, x.id === a.id ? 'on' : ''));
+        for (const x of F.aircraft.filter(x => category(x) === cat && (!x.hidden || save().owned.includes(x.id)))) list.append(btn((save().owned.includes(x.id) ? '★ ' : '') + x.name.replace(/^(Boeing|Airbus) /, ''), () => { sr.id = x.id; sr.draft = null; rerender(); }, x.id === a.id ? 'on' : ''));
       }
       setTimeout(() => { const on = list.querySelector('.on'); if (on) list.scrollTop = on.offsetTop - list.clientHeight / 2; }, 0);
       const views = h('div', { class: 'sr-views' }, F.showroom.VIEWS.map(v => btn(t('v_' + v), () => { F.showroom.view(v); markView(views, v); }, F.showroom.current() === v ? 'on' : '')));
@@ -80,8 +80,8 @@
         h('table', {}, row('maker', a.maker), row('paxCap', String(a.seats)), row('maxRange', a.range.toLocaleString('en-US') + ' km'), row('cruiseSpd', Math.round(a.cruise * 3.6) + ' km/h'), row('maxAlt', a.ceil.toLocaleString('en-US') + ' m'),
           row('fuelCap', a.fuelMax.toLocaleString('en-US') + ' kg'), row('runway', '≥ ' + a.minRwy + ' m'), row('buyPrice', money(a.price)), row('status', own ? t('own') : rented ? t('rented') : t('notOwned')), own ? row('condition', Math.round(condition(a.id)) + '%') : null),
         h('div', { class: 'row' }, btn('▶ ' + t('preview'), startPreview), btn(sel ? '✓ ' + t('selected') : t('select'), () => { save().selected = a.id; persist(); rerender(); }, sel ? 'on' : ''),
-          own ? btn(t('sell') + ' ' + money(a.price * 0.7), () => { save().owned = save().owned.filter(x => x !== a.id); save().money += a.price * 0.7; persist(); rerender(); })
-            : btn(t('buy'), () => { if (save().money < a.price) return toast(t('noMoney') + ' · ' + money(a.price)); save().money -= a.price; save().owned.push(a.id); persist(); rerender(); }, 'gold'),
+          own ? btn(t('sell') + ' ' + money(a.price * 0.7), () => { tx({ t: 'sell', ac: a.id }); rerender(); })
+            : btn(t('buy'), () => { tx({ t: 'buy', ac: a.id }); rerender(); }, 'gold', a.hidden),
           !own && !rented ? btn(t('rent') + ' ' + money(a.price * 0.0009), () => api.rent(a)) : null,
           btn('🎨 ' + t('customize'), () => { const cur = save().paint[a.id]; sr.draft = Object.assign({}, cur || { airline: sr.airline || save().airline }); rerender(); })));
 
@@ -144,17 +144,17 @@
     function manage() {
       const s = save(), m = s.mansur, al = airlines()[0];
       const set = (k, v) => { m[k] = v; persist(); rerender(); };
-      const staff = (key, label, cost) => h('div', { class: 'row' }, h('span', {}, label + ': ' + m[key]), btn(t('hire') + ' ' + money(cost), () => { if (s.money < cost) return toast(t('noMoney')); s.money -= cost; m[key]++; persist(); rerender(); }), btn(t('fire'), () => { if (m[key] > 0) m[key]--; persist(); rerender(); }));
+      const staff = (key, label) => h('div', { class: 'row' }, h('span', {}, label + ': ' + m[key]), btn(t('hire') + ' ' + money(F.economy.STAFF[key]), () => { tx({ t: 'hire', role: key }); rerender(); }), btn(t('fire'), () => { if (m[key] > 0) tx({ t: 'fire', role: key }); rerender(); }));
       const price = h('input', { type: 'range', min: 60, max: 180, step: 5, value: m.price }); price.onchange = () => set('price', +price.value);
       const p = api.plan();
       const fleet = h('div', { class: 'card' }, h('h3', {}, t('fleet') + ' (' + s.owned.length + ')'),
         s.owned.length ? s.owned.map(id => { const a = F.getAircraft(id), c = condition(id), cost = serviceCost(a), bar = h('i'); bar.style.width = c + '%'; if (c < 40) bar.style.background = 'var(--bad)';
-          return h('div', { class: 'fleetRow' }, h('div', {}, a.name, h('div', { class: 'prog' }, bar)), h('small', {}, Math.round(c) + '%'), btn(t('service') + ' ' + money(cost), () => { if (s.money < cost) return toast(t('noMoney')); s.money -= cost; delete s.condition[id]; persist(); rerender(); }, 'small', c >= 99.5)); }) : h('p', {}, t('emptyFleet')),
+          return h('div', { class: 'fleetRow' }, h('div', {}, a.name, h('div', { class: 'prog' }, bar)), h('small', {}, Math.round(c) + '%'), btn(t('service') + ' ' + money(cost), () => { tx({ t: 'service', ac: id }); rerender(); }, 'small', c >= 99.5)); }) : h('p', {}, t('emptyFleet')),
         btn('🛩 ' + t('buy') + ' →', () => show('aircraft', { airline: 'mansur' }), 'gold'));
       const routes = h('div', { class: 'card' }, h('h3', {}, t('schedule')),
         m.routes.map((r, i) => h('div', { class: 'row' }, h('span', {}, r.from + ' → ' + r.to + ' · ' + F.getAircraft(r.ac).name), btn('×' + (r.n || 1) + ' ' + t('perDay'), () => { r.n = (r.n || 1) % 3 + 1; persist(); rerender(); }, 'small'), btn('✕', () => { m.routes.splice(i, 1); persist(); rerender(); }, 'small'))),
         h('p', {}, p.a.id + ' → ' + p.b.id + ' · ' + p.spec.name),
-        h('div', { class: 'row' }, btn(t('addRoute'), () => { if (!s.owned.includes(p.spec.id)) return toast(t('own') + ' ✗'); if (!p.ok) return toast(p.short ? t('short') : t('range')); if (m.routes.some(r => r.ac === p.spec.id)) return toast(p.spec.name + ' ✗ ×2'); m.routes.push({ from: p.a.id, to: p.b.id, ac: p.spec.id, n: 1 }); persist(); rerender(); }),
+        h('div', { class: 'row' }, btn(t('addRoute'), () => { if (!s.owned.includes(p.spec.id)) return toast(t('own') + ' ✗'); if (!p.ok) return toast(p.short ? t('short') : t('range')); if (p.a.type === 'fiction' || p.b.type === 'fiction') return toast(t('fiction') + ' ✗'); if (m.routes.some(r => r.ac === p.spec.id)) return toast(p.spec.name + ' ✗ ×2'); m.routes.push({ from: p.a.id, to: p.b.id, ac: p.spec.id, n: 1 }); persist(); rerender(); }),
           btn(t('from') + ' / ' + t('to') + ' →', () => show('fly'))),
         h('div', { style: 'margin-top:6px' }, btn(t('runDay'), api.runDay, 'gold', !m.routes.length)));
       const hubList = Object.keys(m.terminals).filter(k => m.terminals[k]);
@@ -167,10 +167,10 @@
           field(t('styleL'), choices(F.LIVERY_STYLES, al.style, x => t('st_' + x), v => set('style', v))),
           field(t('tailL'), choices(F.TAIL_STYLES, al.tail, x => t('tl_' + x), v => set('tail', v)))),
         fleet, routes,
-        h('div', { class: 'card' }, h('h3', {}, t('pilots') + ' · ' + t('crew')), staff('pilots', t('pilots'), 50000), staff('crew', t('crew'), 20000),
+        h('div', { class: 'card' }, h('h3', {}, t('pilots') + ' · ' + t('crew')), staff('pilots', t('pilots')), staff('crew', t('crew')),
           field(t('price') + ': ' + m.price + '%', price), h('h3', {}, t('hubs')),
           h('p', {}, hubList.length ? hubList.map(k => k + ' Lv' + m.terminals[k]).join(' · ') : '—'),
-          h('div', { class: 'row' }, h('span', {}, p.b.name[F.lang] + ' Lv ' + (m.terminals[p.b.id] || 0) + '/5'), btn(t('upgrade') + ' ' + money(400000), () => { if ((m.terminals[p.b.id] || 0) >= 5) return; if (s.money < 400000) return toast(t('noMoney')); s.money -= 400000; m.terminals[p.b.id] = (m.terminals[p.b.id] || 0) + 1; s.rep = Math.min(100, s.rep + 1); persist(); rerender(); }))))];
+          h('div', { class: 'row' }, h('span', {}, p.b.name[F.lang] + ' Lv ' + (m.terminals[p.b.id] || 0) + '/5'), btn(t('upgrade') + ' ' + money(F.economy.TERMINAL), () => { if ((m.terminals[p.b.id] || 0) >= 5) return; tx({ t: 'terminal', airport: p.b.id }); rerender(); }))))];
     }
 
     /* ---------- career, missions, profile ---------- */
@@ -194,8 +194,8 @@
     function profile() {
       const s = save();
       const row = (k, v) => h('tr', {}, h('td', {}, t(k)), h('td', {}, v));
-      return [header(t('profileM')), h('div', { class: 'cards' },
-        h('div', { class: 'card' }, field(t('nick'), textInput(s.mp.name, 20, v => { s.mp.name = v; persist(); }, { placeholder: 'Pilot' })),
+      return [h('div', { class: 'cards', style: 'margin-top:8px' },
+        h('div', { class: 'card' },
           h('table', {}, row('rank', rankName()), row('level', String(level())), row('hours', (s.minutes / 60).toFixed(1)), row('flightsDone', String(s.flights)), row('travelled', Math.round(s.km).toLocaleString('en-US') + ' km'), row('money', money(s.money)), row('rep', Math.round(s.rep) + '/100')), xpBar()),
         h('div', { class: 'card' }, h('h3', {}, t('ownedAc') + ' (' + s.owned.length + ')'), h('p', {}, s.owned.map(id => F.getAircraft(id).name).join(', ') || '—'),
           h('h3', {}, t('ownedAl')), h('div', { class: 'row' }, [airlines()[0], ...s.custom].map(a => h('div', { class: 'row' }, logoCanvas(a, 34), h('span', {}, a.name))))),
@@ -207,9 +207,11 @@
     function home() {
       const items = [['✈︎', 'fly', () => show('fly')], ['🌍', 'map', () => api.openMap(false)], ['🛩', 'showroom', () => show('aircraft', {})], ['🏢', 'airlines', () => show('airlines')], ['🛬', 'airports', () => show('airports')],
         ['🎖', 'career', () => show('career')], ['📊', 'manage', () => show('manage')], ['👥', 'multi', () => show('multi')], ['🎯', 'missionsM', () => show('missions')], ['⚙︎', 'settings', () => show('settings')], ['👤', 'profileM', () => show('profile')]];
+      const news = F.online.news()[0];
       return [F.brand.element(),
+        news ? h('button', { class: 'newsLine', on: () => show('news') }, '📰 ' + news.title + (F.online.unread() ? ' · ●' : '')) : null,
         h('div', { class: 'menu' }, items.map(([i, k, fn], n) => { const b = btn([h('span', {}, i), t(k)], fn, k === 'fly' ? 'gold' : ''); b.style.animationDelay = (n * 0.04) + 's'; return b; })),
-        h('div', { class: 'stats' }, t('money') + ': ', h('b', {}, money(save().money)), ' · ' + t('level') + ' ' + level() + ' · ' + F.getAircraft(save().selected).name + (api.stored() ? '' : ' · ⚠︎ no storage'))];
+        h('div', { class: 'stats' }, t('money') + ': ', h('b', {}, money(save().money)), ' · ' + t('level') + ' ' + level() + ' · ' + F.getAircraft(save().selected).name + (save().owner ? ' · ' + save().owner + (F.net.status === 'online' ? ' ●' : ' ○') : '') + (api.stored() ? '' : ' · ⚠︎ no storage'))].filter(Boolean);
     }
 
     return { home, aircraft: showroom, airlines: airlinesScreen, manage, career, missions, profile, closeShowroom, airlinesList: airlines, airlineById, liveryFor, condition };
