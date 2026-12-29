@@ -1,0 +1,6 @@
+**/node_modules
+server/data
+**/*.p12
+**/*.jks
+**/*.keystore
+.git

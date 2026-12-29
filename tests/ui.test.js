@@ -160,8 +160,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   /* showroom: list, views, buying, repaint */
   await click('ТОЛОРИ ҲАВОПАЙМОҲО');
-  ok(await page.locator('.sr-list button').count() === 20, 'showroom lists 20 aircraft');
-  await page.locator('.sr-list button', { hasText: '737-800' }).click();
+  ok(await page.locator('.sr-list button').count() === 23, 'showroom lists the three Somon Air aircraft and 20 types');
+  await page.locator('.sr-list button.somon', { hasText: 'EY-777' }).click(); await sleep(400);
+  ok((await page.locator('.sr-top .tag').innerText()).includes('Somon Air · EY-777') && await ev(() => FST.showroom.current() !== null), 'Somon Air 737-900ER is shown with its registration');
+  const selBefore = await ev(() => FST.app.getSave().selected);
+  await page.locator('.sr-info button', { hasText: 'Интихоб' }).click(); ok(await ev(() => { const v = FST.app.getSave(); return v.selected === 'b739' && v.paint.b739.airline === 'somon'; }), 'choosing it keeps the Somon Air paint for the flight');
+  await page.locator('.sr-info button', { hasText: 'Ранг ва тарҳ' }).click(); await page.locator('.sr-info button', { hasText: 'Ранги ширкат' }).click();
+  await ev(id => { FST.app.getSave().selected = id; }, selBefore);   // back to an owned aircraft for the company checks below
+  await page.locator('.sr-list').getByRole('button', { name: '737-800', exact: true }).click();
   for (let i = 0; i < 10; i++) await page.locator('.sr-views button').nth(i).click();
   ok(await ev(() => FST.showroom.current() === 'cabin'), 'all ten showroom views can be selected');
   const info = await page.locator('.sr-info').innerText(); ok(/Boeing/.test(info) && /189/.test(info) && /km\/h/.test(info) && /kg/.test(info), 'aircraft data sheet: ' + info.replace(/\s+/g, ' ').slice(0, 150));

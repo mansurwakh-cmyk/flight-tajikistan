@@ -20,6 +20,7 @@ jobs:
       - run: node tests/physics.test.js
       - run: node tests/landing.test.js
       - run: node tests/server.test.js
+      - run: node tests/people.test.js
 
   android:
     needs: [data, test]
@@ -50,6 +51,8 @@ jobs:
       - run: test -s web/data/world.json && test -s web/data/dem.bin
       - run: npm install
       - run: npm run web
+        env:
+          FST_SERVER_URL: ${{ vars.FST_SERVER_URL }}
       - run: npx cap add android
       - run: node patch.js android
       - run: npx cap sync android
@@ -86,6 +89,8 @@ jobs:
       - run: test -s web/data/world.json && test -s web/data/dem.bin
       - run: npm install
       - run: npm run web
+        env:
+          FST_SERVER_URL: ${{ vars.FST_SERVER_URL }}
       - run: npx cap add ios
       - run: node patch.js ios
       - run: npx cap sync ios

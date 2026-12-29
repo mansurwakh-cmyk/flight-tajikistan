@@ -1,4 +1,4 @@
-# Flight Simulator Tajikistan — Version 3.00
+# Flight Simulator Tajikistan — Version 4.00
 
 Симулятори парвоз дар Тоҷикистон (Babylon.js + Capacitor) барои Android ва iPhone.
 
@@ -18,7 +18,7 @@ APK бо калиди доимӣ имзо мешавад, ки дар репоз
 - **iPhone:** `flight.ipa` **бе имзо** аст. Барои имзои Apple ҳисоби Apple Developer, сертификати distribution (.p12), provisioning profile ва Team ID лозим аст; онҳо дар ин лоиҳа нестанд. Бе онҳо бо Sideloadly ё AltStore ва Apple ID-и худ насб кунед (имзои ройгон 7 рӯз).
 
 ## Сохтан дар компютери худ
-Лозим: Node.js 22.
+Лозим: Node.js 22.13 ё навтар.
 
 Android (JDK 21 ва Android SDK):
 
@@ -42,10 +42,12 @@ iOS (танҳо дар Mac бо Xcode):
     tools/          скриншотҳо (workflow-и Screenshots, ҳангоми push ба preview)
 
 ## Версия
-3.00 (Android versionCode 300, iOS build 300). ID-и барнома: `tj.mansurair.flightsim`.
+4.00 (Android versionCode 400, iOS build 400). ID-и барнома: `tj.mansurair.flightsim`.
 
-## Мултиплеер
-Ба сервер лозим дорад: ниг. `server/README.md`. Бе сервер бозӣ «офлайн»-ро нишон медиҳад.
+## Ҳисобҳо, Google, админ ва мултиплеер
+Ин ҳама сервер мехоҳад: ниг. `server/README.md`. Бе сервер бозӣ «офлайн»-ро нишон медиҳад.
+Суроғаи серверро дар GitHub → Settings → Secrets and variables → Actions → **Variables** бо номи `FST_SERVER_URL` (https://…) гузоред,
+ё дар бозӣ дар экрани ПРОФИЛ ворид кунед.
 
 ## Маълумоти харита
 `tools/geodata.sh` OpenStreetMap (Geofabrik) ва плиткаҳои баландиро ба `web/data/` табдил медиҳад.
