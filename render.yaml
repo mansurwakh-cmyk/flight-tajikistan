@@ -1,0 +1,21 @@
+# One-step hosting of the game server on render.com (New > Blueprint > this repository, branch build-app).
+# The plan and the disk are paid: a free instance would lose accounts and saves at every restart.
+services:
+  - type: web
+    name: fst-server
+    runtime: docker
+    branch: build-app
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    plan: 0.5c-512mb
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    disk:
+      name: fst-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: TRUST_PROXY
+        value: "1"
+      - key: GOOGLE_CLIENT_IDS
+        sync: false

@@ -13,6 +13,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await sleep(900);
   const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const errors = [];
+  /* a small region pack made by the real builder from made-up data, served in place of the published ones */
+  require('../web/js/geo.js');
+  const packDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'fstpk-')), ring = [[68.55, 38.45], [68.5502, 38.45], [68.5502, 38.4502], [68.55, 38.4502], [68.55, 38.45]];
+  await require('../tools/packs.js').build(packDir, [{ id: 'dushanbe', box: [38.3, 68.15, 38.9, 69.15], step: 0.002, name: { tj: 'Душанбе ва водии Ҳисор', ru: 'Душанбе', en: 'Dushanbe' } }],
+    async (lat0, lon0, step, nx, ny) => Int16Array.from({ length: nx * ny }, (_, k) => 900 + (k % nx)), [{ properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }], require('../tools/cities.json'));
   process.on('exit', () => srv.kill());
   async function open() {
     const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, deviceScaleFactor: 2 });
@@ -20,6 +25,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/cdn.jsdelivr.net/**', r => r.fulfill({ path: path.join(__dirname, 'babylon-stub.js'), contentType: 'text/javascript' }));
     await page.route('**/s3.amazonaws.com/**', r => r.abort());
+    await ctx.route('**/raw.githubusercontent.com/**', r => r.fulfill({ path: path.join(packDir, r.request().url().split('/packs/')[1]), headers: { 'Access-Control-Allow-Origin': '*' } }));
     await page.goto(URL_);
     await page.waitForSelector('.menu', { timeout: 60000 });
     return page;
@@ -34,8 +40,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await click(name); const n = await page.locator('#screen button').count(); await shot('menu-' + name); ok(n >= 1, 'screen ' + name); await click('Ба қафо');
   }
 
-  ok(await page.locator('.menu button').count() === 11, 'main menu has 11 entries');
-  ok((await page.locator('#screen .brand').innerText()).includes('4.00'), 'logo block shows version 4.00');
+  ok(await page.locator('.menu button').count() === 12, 'main menu has 12 entries');
+  ok((await page.locator('#screen .brand').innerText()).includes('4.1.9'), 'logo block shows version 4.1.9');
 
   /* map + search */
   await click('ХАРИТАИ ҶАҲОН'); await page.click('#mapTj'); await sleep(400); await shot('02-map');
@@ -193,6 +199,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   for (const z of ['Бақайдгирӣ', 'Назорат', 'Дӯконҳо', 'Гейтҳо', 'Бағоҷ', 'Экипаж', 'Умумӣ']) await page.locator('.tzones button', { hasText: z }).click();
   ok(await ev(() => FST.terminal.current() === 'all'), 'every terminal area can be selected');
   await click('Ба қафо'); ok(await ev(() => !FST.terminal.active), 'leaving closes the terminal'); await click('Ба қафо');
+
+  /* region packs: download, installed after a reload, delete */
+  await click('БОРГИРӢ'); await page.waitForSelector('.pack'); await shot('26-downloads');
+  await click('⬇︎ Боргирӣ'); await page.waitForFunction(() => /Насб шудааст/.test(document.querySelector('.pack .pkState').textContent), null, { timeout: 20000 }).catch(() => {});
+  ok(/Насб шудааст/.test(await page.locator('.pack .pkState').innerText()) && await ev(() => FST.geo.real.cities.some(c => c.pack) && FST.geo.buildingsNear(38.4501, 68.5501, 450) === 1), 'a region pack downloads, verifies and reaches the world'); await shot('27-installed');
+  await click('Ба қафо'); await page.reload(); await page.waitForSelector('.menu', { timeout: 60000 });
+  ok(await ev(() => FST.geo.real.cities.some(c => c.pack)), 'the installed pack is still there after a restart');
+  await click('БОРГИРӢ'); await page.waitForSelector('.pack'); await click('🗑 Нест кардан'); await click('Боз ламс кунед'); await sleep(600);
+  ok(await ev(() => !FST.geo.real.cities.some(c => c.pack)) && /Боргирӣ нашудааст/.test(await page.locator('.pack .pkState').innerText()), 'deleting the pack removes it'); await click('Ба қафо');
 
   /* airlines: choose and create */
   await click('ШИРКАТҲО');

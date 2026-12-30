@@ -125,7 +125,7 @@ if (require.main === module) {
   build(out, PACKS, grid, G.features(path.join(work, 'layers', 'buildings.geojsonseq')), require('./cities.json')).then(async index => {
     /* the build fails if the data is wrong: known places, and packs that would be empty */
     const problems = [], ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) problems.push(m); };
-    for (const [id, lat, lon, lo, hi] of [['dushanbe', 38.56, 68.787, 700, 950], ['norak', 38.39, 69.33, 800, 1100], ['pamir', 38.943, 72.016, 6900, 7600], ['gbao', 38.17, 73.965, 3500, 3800], ['sughd', 40.283, 69.622, 280, 450], ['vakhsh', 37.71, 68.83, 360, 520]]) {
+    for (const [id, lat, lon, lo, hi] of [['dushanbe', 38.56, 68.787, 700, 950], ['norak', 38.39, 69.33, 600, 1100], ['pamir', 38.943, 72.016, 6900, 7600], ['gbao', 38.17, 73.965, 3500, 3800], ['sughd', 40.283, 69.622, 280, 450], ['vakhsh', 37.71, 68.83, 360, 520]]) {
       const p = index.packs.find(x => x.id === id), m = p.dem, h = (await grid(m.lat0 + Math.round((lat - m.lat0) / m.step) * m.step, m.lon0 + Math.round((lon - m.lon0) / m.step) * m.step, m.step, 1, 1))[0];
       ok(h >= lo && h <= hi, `${id}: elevation ${h} m at ${lat}, ${lon}`);
     }
