@@ -1,0 +1,38 @@
+name: Region packs
+# Builds the downloadable packs from the same open data as the game and publishes them to the packs branch.
+on:
+  push:
+    branches: [packs-build]
+permissions:
+  contents: write
+jobs:
+  packs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - id: month
+        run: echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .geowork/tajikistan.osm.pbf
+            .geowork/dem
+          key: packs-${{ steps.month.outputs.m }}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+      - run: ./tools/geodata.sh
+      - run: node tools/packs.js .geowork packs-out
+      - name: Publish to the packs branch
+        run: |
+          cd packs-out
+          git init -q -b packs
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add .
+          git commit -qm "Region packs built from $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" packs
+      - name: Download them back and verify
+        run: node tools/packs-verify.js "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/packs/" packs-out

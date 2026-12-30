@@ -21,6 +21,8 @@ jobs:
       - run: node tests/landing.test.js
       - run: node tests/server.test.js
       - run: node tests/people.test.js
+      - run: node tests/missions.test.js
+      - run: node tests/packs.test.js
 
   android:
     needs: [data, test]

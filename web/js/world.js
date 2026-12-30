@@ -272,7 +272,7 @@
       const at = (x, z) => ({ x, z, y: geo.height(t.lat + z / geo.MLAT, t.lon + x / (geo.MLON * cos)) });
       const marks = LANDMARKS[t.id] || [];
       const free = (x, z) => !geo.waterAt(t.lat + z / geo.MLAT, t.lon + x / (geo.MLON * cos)) && !marks.some(m => Math.hypot(x - m[0], z - m[1]) < m[2]);
-      const surveyed = geo.real.cities.some(c => c.count > 500 && geo.haversine(c.lat, c.lon, t.lat, t.lon) < 4000);
+      const surveyed = geo.real.cities.some(c => !c.pack && c.count > 500 && geo.haversine(c.lat, c.lon, t.lat, t.lon) < 4000) || geo.buildingsNear(t.lat, t.lon, 700) >= 60;
       for (let i = 0; i < (surveyed ? 0 : n); i++) {
         const a = rnd(i) * 6.283, r = Math.sqrt(rnd(i + 5000)) * rad;
         const x = Math.round(Math.cos(a) * r / 65) * 65 + 20, z = Math.round(Math.sin(a) * r / 65) * 65 + 20;

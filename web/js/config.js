@@ -4,5 +4,6 @@
 (function (G) {
   'use strict';
   const F = G.FST = G.FST || {};
-  F.config = { server: '' };
+  /* packs: where the region packs are published (the packs branch of the game's repository) */
+  F.config = { server: '', packs: 'https://raw.githubusercontent.com/mansurwakh-cmyk/flight-tajikistan/packs/' };
 })(typeof window !== 'undefined' ? window : globalThis);

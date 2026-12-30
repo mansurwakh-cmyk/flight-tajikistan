@@ -313,7 +313,7 @@ function check({ world, dem, area }) {
   return problems;
 }
 
-module.exports = { convert, check, simplify, box, png, enc, ringArea, inside, buildingKind, joinRunways };
+module.exports = { convert, check, simplify, box, png, enc, ringArea, inside, buildingKind, joinRunways, features, outerRings, buildingHeight };
 if (require.main === module) {
   const [work, out] = process.argv.slice(2);
   convert(work, out).then(res => {

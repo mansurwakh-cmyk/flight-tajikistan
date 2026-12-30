@@ -38,7 +38,7 @@
   let toastT = 0;
   function toast(text) { const el = $('toast'); el.textContent = text; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600); }
 
-  let termId = 'DYU', termBoard = false;
+  let termId = 'DYU', termBoard = false, packsView = null;
 
   /* tiny DOM builder; strings always become text nodes */
   function h(tag, attrs, ...kids) {
@@ -59,6 +59,7 @@
     const root = $('screen'); root.textContent = ''; root.className = name === 'home' ? 'home' : name === 'aircraft' || name === 'terminal' ? 'showroom' : 'dim';
     if (name !== 'aircraft') ui.closeShowroom();
     if (name !== 'terminal') F.terminal.close();
+    if (name !== 'downloads' && packsView) packsView.leave();
     $('mapWrap').classList.add('hidden');
     if (name === 'none') return;
     const view = SCREENS[name](arg); root.append(...[].concat(view)); root.scrollTop = 0;
@@ -141,6 +142,7 @@
           hasTerminal(a) ? btn('🚶 ' + t('terminalB'), () => show('terminal', a.id), 'gold') : null))))];
     },
     terminal(id) { return terminalView(id); },
+    downloads() { return packsView.view(); },
     settings() {
       const s = save.settings, set = (k, fn) => v => { s[k] = fn ? fn(v) : v; persist(); apply(k); rerender(); };
       const toggle = k => select(s[k] ? '1' : '0', [['1', t('on')], ['0', t('off')]], set(k, v => v === '1'));
@@ -236,7 +238,7 @@
       mission: m ? m.id : null, way: I.way || 0, climb: I.maxClimb || 0 });
     cfg.biz = false;
     if (r.ok && r.info.eco) { const x = r.info.eco; rows.push([t('satisf'), r.info.sat + '%'], [t('income'), money(x.revenue)], [t('fuelCost'), money(-x.fuel)], [t('salary'), money(-x.salaries)], [t('fees'), money(-x.fees)], [t('profit'), money(x.profit)]); }
-    if (m) { rows.push([t('mission'), r.ok && r.info.mission ? '✓ ' + t('done') : '✗']); if (r.ok && r.info.reward != null) rows.push(['+', money(r.info.reward) + ' · ' + r.info.xp + ' XP']); }
+    if (m) { rows.push([t('mission'), r.ok && r.info.mission ? '✓ ' + t('done') : '✗']); if (r.ok && r.info.reward != null) rows.push(['+', money(r.info.reward) + ' · ' + r.info.xp + ' XP']); if (r.ok && r.info.cert) rows.push(['🎓 ' + t('cert'), F.L(F.stages.find(x => x.id === r.info.cert).name) + ' · +' + money(r.info.certMoney)]); }
     if (onDest && at.type === 'intl') achieve('intl'); if (save.flights >= 10) achieve('ten');
     persist(); fl.paused = true; show('result', { rows, score, stay: true });
   }
@@ -245,7 +247,9 @@
   /* ---------- flight lifecycle ---------- */
   function launch(cfg) {
     F.audio.init(); ui.closeShowroom();
-    cfg = Object.assign({}, cfg); cfg.airline = ui.liveryFor(cfg.ac, save.airline);
+    packsView.flush();
+    cfg = Object.assign({}, cfg); const al = cfg.mission && cfg.mission.al; // a mission flown for a named airline uses its paint
+    cfg.airline = ui.liveryFor(cfg.ac, al || save.airline, al ? { airline: al } : null);
     world.setEnvironment(save.settings.weather, save.settings.hour);
     show('none'); F.flight.start(cfg, save.settings); F.net.spawn(); // a new flight may start anywhere
     const el = document.documentElement; try { if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {}); if (screenOri()) screenOri().lock('landscape').catch(() => {}); } catch (e) { /* not supported on iPhone */ }
@@ -253,7 +257,7 @@
   const screenOri = () => window.screen && window.screen.orientation && window.screen.orientation.lock ? window.screen.orientation : null;
   function pause(which) { if (!F.flight.active) return; F.flight.paused = true; show(which); }
   function resume() { show('none'); F.flight.paused = false; F.flight.sync(); }
-  function quit() { F.flight.stop(); world.resetObjects(); show('home'); }
+  function quit() { F.flight.stop(); world.resetObjects(); packsView.flush(); show('home'); }
 
   /* ---------- map ---------- */
   function openMap(fromFlight) {
@@ -320,11 +324,15 @@
     $('mapLz').title = t('addLZ');
   }
 
+  /* a region pack was installed or removed: the ground, villages and buildings are drawn again */
+  function worldChanged() { if (!world) return; F.terrain.reset(); terrain.clear(); world.resetObjects(); }
+
   /* ---------- boot ---------- */
   function boot() {
     ui = F.screens({ h, btn, select, field, header, show, rerender, persist, toast, money, t, L, tx, save: () => save, level, openMap, rent, plan, runDay, launch, airport, stored: () => stored });
     multiView = F.multiScreen({ h, btn, select, field, header, show, resume, rerender, persist, toast, t, save: () => save, launch, airport, curAirline });
     accountView = F.accountScreen({ h, btn, field, header, show, rerender, persist, toast, t, save: () => save, localProfile: () => ui.profile() });
+    packsView = F.packsScreen({ h, btn, header, rerender, toast, t, isOpen: () => screen === 'downloads', worldChanged });
     Object.assign(SCREENS, { home: ui.home, aircraft: ui.aircraft, airlines: ui.airlines, manage: ui.manage, career: ui.career, missions: ui.missions });
     /* redraw when something arrives from the server, unless the player is typing or flying */
     F.online.init({ save: () => save, persist, fresh, toast, apply: () => { apply('lang'); apply('quality'); apply('weather'); }, syncZones, airlineName: () => curAirline().name,
@@ -357,6 +365,7 @@
         await stage(45);
         terrain = F.terrain.create(world.scene, { quality: save.settings.quality, season: save.settings.season });
         F.flight.init(world, terrain);
+        try { await packsView.boot(); } catch (e) { console.warn('Region packs: ' + e.message); } // after the surveyed data, which they refine
         F.showroom.init(world.engine, $('view'));
         F.terminal.init(world.engine, $('view'));
         F.menuScene.init(world, terrain, save.settings);

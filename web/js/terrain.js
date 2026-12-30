@@ -17,8 +17,8 @@
       const lat = (a[0] + b[0]) / 2, lon = (a[1] + b[1]) / 2;
       if (len > 40 && len < 700 && !bridges.some(x => geo.haversine(x.lat, x.lon, lat, lon) < 400)) bridges.push({ lat, lon, hdg: geo.bearing(a[0], a[1], b[0], b[1]), len });
     }
-    const surveyedCity = (lat, lon) => rw.cities.some(c => c.count > 500 && geo.haversine(lat, lon, c.lat, c.lon) < c.km * 700);
-    const villages = rw.places.filter(p => p.kind >= 1 && !surveyedCity(p.lat, p.lon)).map((p, i) => ({
+    const surveyedCity = (lat, lon) => rw.cities.some(c => !c.pack && c.count > 500 && geo.haversine(lat, lon, c.lat, c.lon) < c.km * 700);
+    const villages = rw.places.filter(p => p.kind >= 1 && !surveyedCity(p.lat, p.lon) && geo.buildingsNear(p.lat, p.lon, 450) < 8).map((p, i) => ({
       lat: p.lat, lon: p.lon, n: Math.max(8, Math.min(40, Math.round(p.pop / 120) || (p.kind === 3 ? 9 : p.kind === 2 ? 18 : 30))), roof: geo.hash(i, 77) > 0.6, name: p.name
     }));
     return { rivers: rw.rivers, roads: rw.roads, bridges, villages, real: true };
@@ -301,5 +301,5 @@
     };
     return api;
   }
-  F.terrain = { create, vectors: prepVectors, groundColor, villageLayout };
+  F.terrain = { create, vectors: prepVectors, groundColor, villageLayout, reset: () => { vectors = null; } };
 })();

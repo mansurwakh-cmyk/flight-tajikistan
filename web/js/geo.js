@@ -246,12 +246,48 @@
   /* ---------- real-world data: OpenStreetMap vectors and an elevation grid (built by tools/geodata.js) ---------- */
   let dem = null; // { lat0, lon0, step, nx, ny, H: Int16Array }
   const real = { loaded: false, rivers: [], roads: [], water: [], land: [], regions: [], districts: [], places: [], cities: [] };
+  function gridHeight(g, lat, lon) {
+    const x = (lon - g.lon0) / g.step, y = (lat - g.lat0) / g.step;
+    if (x < 0 || y < 0 || x >= g.nx - 1 || y >= g.ny - 1) return null;
+    const i = x | 0, j = y | 0, fx = x - i, fy = y - j, k = j * g.nx + i, H = g.H;
+    return (H[k] * (1 - fx) + H[k + 1] * fx) * (1 - fy) + (H[k + g.nx] * (1 - fx) + H[k + g.nx + 1] * fx) * fy;
+  }
+  /* finer grids from downloaded region packs, coarsest first; each fades in over its outer 0.03 degrees */
+  let patches = [];
   function demHeight(lat, lon) {
-    if (!dem) return null;
-    const x = (lon - dem.lon0) / dem.step, y = (lat - dem.lat0) / dem.step;
-    if (x < 0 || y < 0 || x >= dem.nx - 1 || y >= dem.ny - 1) return null;
-    const i = x | 0, j = y | 0, fx = x - i, fy = y - j, k = j * dem.nx + i, H = dem.H;
-    return (H[k] * (1 - fx) + H[k + 1] * fx) * (1 - fy) + (H[k + dem.nx] * (1 - fx) + H[k + dem.nx + 1] * fx) * fy;
+    let h = dem ? gridHeight(dem, lat, lon) : null;
+    for (let n = 0; n < patches.length; n++) {
+      const p = patches[n], v = gridHeight(p, lat, lon); if (v == null) continue;
+      const edge = Math.min(lat - p.lat0, p.lat0 + (p.ny - 1) * p.step - lat, lon - p.lon0, p.lon0 + (p.nx - 1) * p.step - lon), t = edge >= 0.03 ? 1 : edge / 0.03;
+      h = h == null ? v : h + (v - h) * t;
+    }
+    return h;
+  }
+  /* real building footprints from packs, counted in cells of about 440 m so that drawn-in houses can give way to them */
+  const builtGrid = new Map(), builtKey = (i, j) => i * 100000 + j;
+  function buildingsNear(lat, lon, metres) {
+    if (!builtGrid.size) return 0;
+    const r = Math.max(0, Math.round(metres / 440)), i = Math.floor(lat / 0.004), j = Math.floor(lon / 0.005);
+    let n = 0; for (let a = i - r; a <= i + r; a++) for (let b = j - r; b <= j + r; b++) n += builtGrid.get(builtKey(a, b)) || 0;
+    return n;
+  }
+  function countBuildings(c) {
+    const v = new DataView(c.data.buffer, c.data.byteOffset, c.data.byteLength), k = Math.cos(c.lat * D2R);
+    for (let i = 0; i < c.count; i++) {
+      const lat = c.lat + v.getInt16(i * 9 + 2, true) / MLAT, lon = c.lon + v.getInt16(i * 9, true) / (MLON * k), key = builtKey(Math.floor(lat / 0.004), Math.floor(lon / 0.005));
+      builtGrid.set(key, (builtGrid.get(key) || 0) + 1);
+    }
+  }
+  /* the installed region packs: [{ dem: {lat0, lon0, step, nx, ny, H}, cells: [{id, lat, lon, count, data}] }] */
+  function setPacks(list) {
+    patches = list.map(p => p.dem).filter(Boolean).sort((a, b) => b.step - a.step);
+    const cells = new Map();
+    for (const p of list) for (const c of p.cells || []) if (!cells.has(c.id)) cells.set(c.id, { id: c.id, lat: c.lat, lon: c.lon, km: 7, count: c.count, data: c.data, pack: true });
+    real.cities = real.cities.filter(c => !c.pack).concat([...cells.values()]);
+    builtGrid.clear(); for (const c of cells.values()) countBuildings(c);
+    for (const a of airports) if (a._demElev) { a._p = a._ends = null; a.elev = Math.round(demHeight(a.lat, a.lon)); }
+    for (const p of places) { const h = demHeight(p.lat, p.lon); if (h != null) p.elev = Math.round(h); }
+    if (real.loaded) pads = airports.map(padInfo);
   }
   /* integer deltas in 1e-5 degrees -> [[lat, lon], ...] */
   function decode(a) { const out = []; let la = 0, lo = 0; for (let i = 0; i < a.length; i += 2) { la += a[i]; lo += a[i + 1]; out.push([la / 1e5, lo / 1e5]); } return out; }
@@ -302,7 +338,7 @@
     if (w.border.length) { border.length = 0; for (const p of decode(w.border[0])) border.push(p); }
     if (real.water.length) lakes.length = 0; // surveyed shorelines replace the sketched reservoir ribbons
     adoptRunways(w.airports || []);
-    for (const a of airports) { a._p = a._ends = null; const h = a.type === 'intl' ? null : demHeight(a.lat, a.lon); if (h != null) a.elev = Math.round(h); }
+    for (const a of airports) { a._p = a._ends = null; const h = a.type === 'intl' ? null : demHeight(a.lat, a.lon); if (h != null) { a.elev = Math.round(h); a._demElev = true; } }
     for (const p of places) { const h = demHeight(p.lat, p.lon); if (h != null) p.elev = Math.round(h); }
     pads = airports.map(padInfo);
     real.loaded = true;
@@ -442,6 +478,6 @@
     const score = e => Math.min(e.margin, 40) + (windSpd || 0) * 8 * Math.cos(((windFrom || 0) - e.hdg) * D2R);
     const ends = runwayEnds(a); return score(ends[0]) >= score(ends[1]) ? ends[0] : ends[1];
   }
-  F.geo = { meander, runwayEnds, bestRunway, D2R, MLAT, MLON, places, regions, airports, rivers, ridges, peaks, lakes, roads, border, bounds: B, height, waterAt, noise, hash, haversine, bearing, offset, rwyCoords, segDist, addAirport, removeAirport, build, real, applyWorld, demHeight, decode, settlementNear, districtAt, regionAt };
+  F.geo = { meander, runwayEnds, bestRunway, D2R, MLAT, MLON, places, regions, airports, rivers, ridges, peaks, lakes, roads, border, bounds: B, height, waterAt, noise, hash, haversine, bearing, offset, rwyCoords, segDist, addAirport, removeAirport, build, real, applyWorld, demHeight, setPacks, buildingsNear, decode, settlementNear, districtAt, regionAt };
   if (typeof module !== 'undefined') module.exports = F.geo;
 })(typeof window !== 'undefined' ? window : globalThis);

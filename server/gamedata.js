@@ -60,7 +60,7 @@ module.exports = function (db) {
     const craft = aircraft(), ports = new Map(F.geo.airports.map(a => [a.id, a]));
     for (const r of rows('airport')) ports.set(r.id, Object.assign({ id: r.id }, r.data));
     const missions = [...F.missions, ...rows('mission').filter(r => !r.data.endsAt || r.data.endsAt > Date.now()).map(r => Object.assign({ id: r.id }, r.data))];
-    return { aircraft: id => craft.get(id) || null, airport: id => ports.get(id) || null, missions, achievements: F.achievements, haversine: F.geo.haversine };
+    return { aircraft: id => craft.get(id) || null, airport: id => ports.get(id) || null, missions, stages: F.stages, achievements: F.achievements, haversine: F.geo.haversine };
   }
   function put(kind, id, data, published) {
     if (!KINDS.includes(kind) || !ID.test(id)) bad('kind or id');

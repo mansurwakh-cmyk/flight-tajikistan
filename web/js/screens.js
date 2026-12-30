@@ -17,6 +17,7 @@
     st_stripe: T('Хат', 'Полоса', 'Stripe'), st_belly: T('Шикам', 'Низ', 'Belly'), st_wave: T('Мавҷ', 'Волна', 'Wave'), st_sweep: T('Моил', 'Диагональ', 'Sweep'), tl_emblem: T('Рамз', 'Эмблема', 'Emblem'), tl_bands: T('Тасмаҳо', 'Ленты', 'Bands'), tl_fade: T('Гузариш', 'Градиент', 'Fade'), tl_peaks: T('Қуллаҳо', 'Горы', 'Peaks'),
     fleet: T('Парки ҳавопаймоҳо', 'Парк самолётов', 'Fleet'), inHangar: T('Дар толор', 'В ангаре', 'View in hangar'), createAl: T('Сохтани ширкати нав', 'Создать авиакомпанию', 'Create an airline'), create: T('Сохтан', 'Создать', 'Create'), remove: T('Нест кардан', 'Удалить', 'Delete'), country: T('Давлат', 'Страна', 'Country'),
     wallet: T('Ҳамён', 'Кошелёк', 'Wallet'), service: T('Таъмир', 'Обслужить', 'Service'), needService: T('Ҳавопаймо ба таъмир ниёз дорад', 'Самолёту нужно обслуживание', 'This aircraft needs maintenance'), perDay: T('дар як рӯз', 'в день', 'per day'), schedule: T('Ҷадвали парвозҳо', 'Расписание', 'Flight schedule'), hubs: T('Васеъкунии ширкат', 'Расширение компании', 'Company expansion'), emptyFleet: T('Ҳанӯз ҳавопаймо нест', 'Самолётов пока нет', 'No aircraft yet'),
+    needLvl: T('Аз сатҳи', 'С уровня', 'From level'), newMissions: T('Супоришҳои нав аз админ', 'Новые задания от админа', 'New missions from the admin'), certs: T('Зинаҳои карера ва шаҳодатномаҳо', 'Этапы карьеры и сертификаты', 'Career stages and certificates'), cert: T('Шаҳодатнома гирифтед', 'Получен сертификат', 'Certificate earned'),
     nick: T('Лақаб', 'Никнейм', 'Nickname'), hours: T('Соатҳои парвоз', 'Налёт, часов', 'Flight hours'), flightsDone: T('Парвозҳои анҷомёфта', 'Выполнено полётов', 'Completed flights'), travelled: T('Масофаи тайшуда', 'Пройдено', 'Distance travelled'), ownedAc: T('Ҳавопаймоҳои ман', 'Мои самолёты', 'Owned aircraft'), ownedAl: T('Ширкатҳои ман', 'Мои авиакомпании', 'Owned airlines'), rank: T('Унвон', 'Звание', 'Rank'), nextLvl: T('То сатҳи навбатӣ', 'До следующего уровня', 'To next level'),
     cat_boeing: T('BOEING', 'BOEING', 'BOEING'), cat_airbus: T('AIRBUS', 'AIRBUS', 'AIRBUS'), cat_regional: T('МИНТАҚАВӢ', 'РЕГИОНАЛЬНЫЕ', 'REGIONAL')
   });
@@ -180,19 +181,27 @@
     const xpBar = () => { const s = save(), lv = level(), lo = (lv - 1) ** 2 * 150, hi = lv * lv * 150, i = h('i'); i.style.width = Math.max(0, Math.min(100, (s.xp - lo) / (hi - lo) * 100)) + '%'; return h('div', {}, h('small', {}, t('nextLvl') + ': ' + (hi - s.xp) + ' XP'), h('div', { class: 'prog' }, i)); };
     const history = () => h('table', {}, save().history.slice().reverse().map(r => h('tr', {}, h('td', {}, r.from + ' → ' + r.to), h('td', {}, F.getAircraft(r.ac).name), h('td', {}, r.fpm + ' fpm · ' + r.min + ' min' + (r.grade ? ' · ' + r.grade : '')))));
     function career() {
+      const certs = h('div', { class: 'card' }, h('h3', {}, t('certs')), F.stages.map(st => { const [n, all] = stageProgress(st), bar = h('i'); bar.style.width = (all ? n / all * 100 : 0) + '%';
+        return h('div', { class: 'fleetRow' }, h('div', {}, (n === all ? '🎓 ' : '') + L(st.name) + ' · Lv ' + st.lvl, h('div', { class: 'prog' }, bar)), h('small', {}, n + '/' + all), h('small', {}, '+' + money(st.money))); }));
       return [header(t('career')), h('div', { class: 'card' }, h('h2', {}, t('rank') + ': ' + rankName()), h('p', {}, t('level') + ' ' + level() + ' · XP ' + save().xp), xpBar(),
         h('div', { class: 'row' }, RANKS.map(r => h('span', { class: 'tag' + (level() >= r[0] ? ' real' : '') }, (level() >= r[0] ? '✓ ' : '○ ') + L(r[1]) + ' · Lv ' + r[0])))),
         h('div', { class: 'row', style: 'margin-top:8px' }, btn('🎯 ' + t('missionsM'), () => show('missions'), 'gold'), btn('👤 ' + t('profileM'), () => show('profile'))),
-        h('h3', {}, t('history')), history()];
+        certs, h('h3', {}, t('history')), history()];
+    }
+    const stageProgress = st => { const list = F.missions.filter(m => m.st === st.id); return [list.filter(m => save().missions.includes(m.id)).length, list.length]; };
+    function missionCard(m) {
+      const a = api.airport(m.from), b = api.airport(m.to), done = save().missions.includes(m.id), spec = F.getAircraft(m.ac), locked = !done && m.lvl > level();
+      const rules = [m.minAlt ? '≥ ' + m.minAlt + ' m' : '', m.fpm ? '≤ ' + m.fpm + ' fpm' : '', m.score ? t('score') + ' ≥ ' + m.score : ''].filter(Boolean).join(' · ');
+      return h('div', { class: 'card mission' + (done ? ' sel' : '') + (locked ? ' locked' : '') }, h('h2', {}, (done ? '✓ ' : locked ? '🔒 ' : '') + L(m.name)),
+        h('p', {}, (m.desc && L(m.desc)) || (a.name[F.lang] + ' → ' + b.name[F.lang])),
+        h('p', {}, spec.name + ' · +' + money(m.reward) + ' · +' + m.xp + ' XP' + (rules ? ' · ' + rules : '')),
+        locked ? h('p', { class: 'tag' }, t('needLvl') + ' ' + m.lvl) : btn(t('accept'), () => api.launch({ from: a, to: b, ac: m.ac, mission: m, pax: Math.round(spec.seats * 0.5), payload: spec.seats * 50 }), 'gold'));
     }
     function missions() {
-      const s = save();
-      return [header(t('missionsM'), h('div', { class: 'stats' }, s.missions.length + '/' + F.missions.length)),
-        h('div', { class: 'cards' }, F.missions.map(m => { const a = api.airport(m.from), b = api.airport(m.to), done = s.missions.includes(m.id), spec = F.getAircraft(m.ac);
-          return h('div', { class: 'card' + (done ? ' sel' : '') }, h('h2', {}, (done ? '✓ ' : '') + L(m.name)),
-            h('p', {}, L(m.desc) || (a.name[F.lang] + ' → ' + b.name[F.lang] + (m.minAlt ? ' · ≥ ' + m.minAlt + ' m' : ''))),
-            h('p', {}, spec.name + ' · +' + money(m.reward) + ' · +' + m.xp + ' XP'),
-            btn(t('accept'), () => api.launch({ from: a, to: b, ac: m.ac, mission: m, pax: Math.round(spec.seats * 0.5), payload: spec.seats * 50 }), 'gold')); }))];
+      const s = save(), other = F.missions.filter(m => !F.stages.some(x => x.id === m.st));
+      const group = (title, list) => list.length ? [h('h3', { class: 'stageHead' }, title), h('div', { class: 'cards' }, list.map(missionCard))] : [];
+      return [header(t('missionsM'), h('div', { class: 'stats' }, F.missions.filter(m => s.missions.includes(m.id)).length + '/' + F.missions.length)),
+        ...[].concat(...F.stages.map(st => { const [n, all] = stageProgress(st); return group(L(st.name) + ' · ' + n + '/' + all + (n === all ? ' · 🎓' : ' · 🎓 +' + money(st.money)), F.missions.filter(m => m.st === st.id)); }), group(t('newMissions'), other))];
     }
     function profile() {
       const s = save();
@@ -209,7 +218,7 @@
     /* ---------- main menu ---------- */
     function home() {
       const items = [['✈︎', 'fly', () => show('fly')], ['🌍', 'map', () => api.openMap(false)], ['🛩', 'showroom', () => show('aircraft', {})], ['🏢', 'airlines', () => show('airlines')], ['🛬', 'airports', () => show('airports')],
-        ['🎖', 'career', () => show('career')], ['📊', 'manage', () => show('manage')], ['👥', 'multi', () => show('multi')], ['🎯', 'missionsM', () => show('missions')], ['⚙︎', 'settings', () => show('settings')], ['👤', 'profileM', () => show('profile')]];
+        ['🎖', 'career', () => show('career')], ['📊', 'manage', () => show('manage')], ['👥', 'multi', () => show('multi')], ['🎯', 'missionsM', () => show('missions')], ['⚙︎', 'settings', () => show('settings')], ['👤', 'profileM', () => show('profile')], ['⬇︎', 'downloads', () => show('downloads')]];
       const news = F.online.news()[0];
       return [F.brand.element(),
         news ? h('button', { class: 'newsLine', on: () => show('news') }, '📰 ' + news.title + (F.online.unread() ? ' · ●' : '')) : null,

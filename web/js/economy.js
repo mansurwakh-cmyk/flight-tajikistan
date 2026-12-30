@@ -17,6 +17,7 @@
     return { revenue, fuel, salaries, fees, profit: revenue - fuel - salaries - fees };
   }
 
+  const levelOf = xp => 1 + Math.floor(Math.sqrt(Math.max(0, xp) / 150));
   const fresh = () => ({ money: 12000000, xp: 0, rep: 50, owned: ['dhc6'], rented: [], condition: {}, missions: [], ach: [], flights: 0, minutes: 0, km: 0,
     mansur: { price: 100, pilots: 1, crew: 2, routes: [], terminals: {} } });
   /* only the economic part of a save */
@@ -86,6 +87,7 @@
       const at = tx.at ? String(tx.at) : null, onDest = at === tx.to && !!tx.runway, fpm = clamp(tx.fpm, 0, 5000);
       const score = clamp(tx.score, 0, 100), violations = Math.round(clamp(tx.violations, 0, 50));
       if (tx.biz && !s.owned.includes(spec.id) && !s.rented.includes(spec.id)) return 'notOwned';
+      const lvlBefore = levelOf(s.xp);
       s.flights++; s.minutes += minutes; s.km += km;
       if (s.owned.includes(spec.id)) s.condition[spec.id] = Math.max(0, condition(s, spec.id) - 3 - Math.max(0, fpm - 250) / 30);
       if (tx.runway) s.xp += Math.round(20 + km * 0.3 + score * 0.4);
@@ -104,8 +106,12 @@
       } else if (violations) s.rep = Math.max(0, s.rep - 2 * violations);
       const m = tx.mission && env.missions.find(x => x.id === tx.mission);
       if (m) {
-        info.mission = onDest && m.from === tx.from && m.to === tx.to && m.ac === spec.id && (!m.way || tx.way >= m.way.length) && (!m.climb || tx.climb >= m.climb) && minutes >= 2;
-        if (info.mission && !s.missions.includes(m.id)) { s.missions.push(m.id); s.money += m.reward; s.xp += m.xp; info.reward = m.reward; info.xp = m.xp; }
+        info.mission = onDest && m.from === tx.from && m.to === tx.to && m.ac === spec.id && (!m.way || tx.way >= m.way.length) && (!m.climb || tx.climb >= m.climb) && (!m.fpm || fpm <= m.fpm) && (!m.score || score >= m.score) && (!m.lvl || lvlBefore >= m.lvl) && minutes >= 2;
+        if (info.mission && !s.missions.includes(m.id)) {
+          s.missions.push(m.id); s.money += m.reward; s.xp += m.xp; info.reward = m.reward; info.xp = m.xp;
+          const stage = m.st && (env.stages || []).find(x => x.id === m.st);
+          if (stage && env.missions.filter(x => x.st === stage.id).every(x => s.missions.includes(x.id))) { s.money += stage.money; s.xp += stage.xp; info.cert = stage.id; info.certMoney = stage.money; }
+        }
       }
       return { info };
     },
@@ -122,6 +128,6 @@
     return typeof r === 'string' ? { error: r } : { ok: true, info: r && r.info };
   }
 
-  F.economy = { apply, fresh, pick, put, fuelFor, demand, baseFare, flightEconomy, serviceCost, STAFF, TERMINAL };
+  F.economy = { apply, levelOf, fresh, pick, put, fuelFor, demand, baseFare, flightEconomy, serviceCost, STAFF, TERMINAL };
   if (typeof module !== 'undefined') module.exports = F.economy;
 })(typeof window !== 'undefined' ? window : globalThis);

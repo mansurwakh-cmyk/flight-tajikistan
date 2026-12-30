@@ -13,6 +13,32 @@
     { id:'pamir', name:T('Парвози кӯҳӣ дар Помир','Горный полёт на Памире','Pamir mountain flight'), from:'KHG', to:'KHG', ac:'dhc6', reward:600000, xp:600, way:[{lat:37.62,lon:72.0,r:6000}], minAlt:4200 },
     { id:'intl', name:T('Парвози байналмилалӣ: Тошканд','Международный: Ташкент','International: Tashkent'), from:'LBD', to:'TAS', ac:'b738', reward:500000, xp:500 }
   ];
+  /* career stages: the missions of a stage open at its level; flying all of them earns the certificate bonus */
+  F.stages = [
+    { id:'cadet', lvl:1, money:300000, xp:200, name:T('Курсант','Курсант','Cadet') },
+    { id:'first', lvl:2, money:600000, xp:400, name:T('Халабони дуюм','Второй пилот','First officer') },
+    { id:'captain', lvl:3, money:1500000, xp:800, name:T('Капитан','Капитан','Captain') },
+    { id:'senior', lvl:5, money:3000000, xp:1500, name:T('Капитани калон','Старший капитан','Senior captain') },
+    { id:'chief', lvl:7, money:6000000, xp:2500, name:T('Сарҳалабон','Шеф-пилот','Chief pilot') }
+  ];
+  /* the first eight missions were always open and stay open (no lvl) */
+  const stageOf = { first:'cadet', bokhtar:'cadet', vakhsh:'cadet', kulob:'first', norak:'first', khujand:'captain', intl:'captain', pamir:'senior' };
+  for (const m of F.missions) m.st = stageOf[m.id];
+  const M = (st, id, from, to, ac, reward, xp, name, desc, more) => F.missions.push(Object.assign({ id, st, lvl: F.stages.find(s => s.id === st).lvl, from, to, ac, reward, xp, name: T(...name) }, desc ? { desc: T(...desc) } : {}, more || {}));
+  M('cadet','soft','DYU','DYU','dhc6',90000,150,['Фуруди аввалини нарм','Первая мягкая посадка','First soft landing'],['Ба 400 м бароед ва дар DYU нарм нишинед: на бештар аз 220 fpm.','Наберите 400 м и мягко сядьте в DYU: не более 220 fpm.','Climb 400 m and land softly at DYU: 220 fpm at most.'],{ climb:400, fpm:220 });
+  M('cadet','hisor','DYU','DYU','dhc6',100000,150,['Гашти Ҳисор','Облёт Гиссара','Hisor circuit'],['Аз болои Ҳисор гузаред ва баргардед.','Пролетите над Гиссаром и вернитесь.','Fly over Hisor and return.'],{ way:[{lat:38.526,lon:68.551,r:4000}] });
+  M('first','garm','DYU','GRM','dhc6',260000,300,['Ба водии Рашт','В долину Рашта','Into the Rasht valley'],['Душанбе → Ғарм: майдони кӯтоҳи кӯҳӣ.','Душанбе → Гарм: короткий горный аэродром.','Dushanbe → Garm: a short mountain strip.']);
+  M('first','panjakent','LBD','PJK','dhc6',280000,300,['Ба Панҷакент','В Пенджикент','To Panjakent'],['Аз Хуҷанд ба водии Зарафшон.','Из Худжанда в долину Зеравшана.','From Khujand into the Zeravshan valley.']);
+  M('first','atr','DYU','TJU','atr72',300000,300,['Рейси минтақавӣ: Кӯлоб','Региональный рейс: Куляб','Regional service: Kulob'],['ATR 72-ро ба Кӯлоб расонед, фуруд на сахттар аз 300 fpm.','Доведите ATR 72 до Куляба, посадка не жёстче 300 fpm.','Take the ATR 72 to Kulob; touch down at 300 fpm or less.'],{ fpm:300 });
+  M('captain','somonkhujand','DYU','LBD','b738',450000,450,['Somon Air: Душанбе → Хуҷанд','Somon Air: Душанбе → Худжанд','Somon Air: Dushanbe → Khujand'],['Бо 737-800-и Somon Air аз болои қаторкӯҳи Ҳисор. Баҳо на камтар аз 70.','На 737-800 Somon Air через Гиссарский хребет. Оценка не ниже 70.','The Somon Air 737-800 over the Hisor range. Score 70 or better.'],{ al:'somon', score:70 });
+  M('captain','khorogatr','DYU','KHG','atr72',600000,550,['Ба Бадахшон','В Бадахшан','To Badakhshan'],['Душанбе → Хоруғ бо ATR 72: хати кӯтоҳ дар дараи танг.','Душанбе → Хорог на ATR 72: короткая полоса в узкой долине.','Dushanbe → Khorog in the ATR 72: a short runway in a narrow valley.']);
+  M('captain','samarkand','DYU','SKD','b38m',650000,550,['Somon Air: Самарқанд','Somon Air: Самарканд','Somon Air: Samarkand'],null,{ al:'somon' });
+  M('senior','somondubai','DYU','DXB','b739',1500000,900,['Somon Air: Дубай','Somon Air: Дубай','Somon Air: Dubai'],null,{ al:'somon', score:70 });
+  M('senior','somonistanbul','DYU','IST','b38m',1700000,1000,['Somon Air: Истанбул','Somon Air: Стамбул','Somon Air: Istanbul'],null,{ al:'somon', fpm:300 });
+  M('senior','murghob','KHG','MGB','dhc6',900000,800,['Боми ҷаҳон','Крыша мира','Roof of the world'],['Хоруғ → Мурғоб: фурудгоҳ дар баландии 3600 м.','Хорог → Мургаб: аэродром на высоте 3600 м.','Khorog → Murghob: a strip 3600 m above the sea.']);
+  M('chief','lakes','DYU','DYU','dhc6',1200000,900,['Искандаркӯл','Искандеркуль','Iskanderkul'],['Аз болои қаторкӯҳ то Искандаркӯл ва бозгашт.','Через хребет к Искандеркулю и обратно.','Over the range to Iskanderkul and back.'],{ way:[{lat:39.075,lon:68.37,r:5000}], minAlt:3500 });
+  M('chief','sarez','KHG','KHG','dhc6',1600000,1200,['Кӯли Сарез','Озеро Сарез','Lake Sarez'],['Аз Хоруғ то кӯли Сарез дар баландии на камтар аз 4500 м ва бозгашт.','От Хорога к озеру Сарез на высоте не ниже 4500 м и обратно.','From Khorog to Lake Sarez at 4500 m or higher, and back.'],{ way:[{lat:38.26,lon:72.75,r:7000}], minAlt:4500 });
+  M('chief','moscow','DYU','DME','b738',2500000,1500,['Somon Air: Москва','Somon Air: Москва','Somon Air: Moscow'],['Рейси дарозтарин: фуруди нарм ва баҳои на камтар аз 80.','Самый длинный рейс: мягкая посадка и оценка не ниже 80.','The long one: a smooth landing and a score of 80 or better.'],{ al:'somon', fpm:250, score:80 });
   F.achievements = {
     takeoff:T('Аввалин парвоз ба ҳаво','Первый взлёт','First take-off'), landing:T('Аввалин фуруд','Первая посадка','First landing'),
     butter:T('Фуруди нарм (<180 fpm)','Мягкая посадка','Smooth landing (<180 fpm)'), norak:T('Норакро дидед','Увидел Нурек','Saw Norak'),
