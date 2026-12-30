@@ -15,13 +15,9 @@ const mapShot = async (p, shot, sleep, q, zoom, label) => {
   for (let i = 0; i < zoom; i++) await p.click('#mapZin'); for (let i = 0; i > zoom; i--) await p.click('#mapZout'); await sleep(800); await shot(label);
 };
 module.exports = [
-  /* a real download of a published region pack, then the same village before and after */
+  /* a real download of a published region pack, then the same village with and without it */
   { name: 'packs', async run(p, shot, sleep) {
-    await launch(p, { from: 'DYU', to: 'KQT', ac: 'dhc6', airborne: true }); await settle(p, sleep, 4000);
-    /* the village south of the Vakhsh valley used for both pictures */
-    const spot = [37.60, 68.78];
-    await over(p, sleep, spot[0], spot[1], 260); await shot('village-before');
-    await p.evaluate(() => { clearInterval(window.__hold); FST.flight.stop(); FST.app.show('downloads'); });
+    await p.evaluate(() => FST.app.show('downloads'));
     await p.waitForSelector('[data-pack="vakhsh"]'); await shot('list');
     await p.locator('[data-pack="vakhsh"] button', { hasText: 'Боргирӣ' }).click();
     await p.waitForFunction(() => /Насб шудааст/.test(document.querySelector('[data-pack="vakhsh"] .pkState').textContent), null, { timeout: 180000 }); await sleep(1500); await shot('installed');
@@ -30,10 +26,11 @@ module.exports = [
           if (lat > 37.5 && lat < 38.0 && (!top || n > top.n)) top = { lat, lon, n }; } } return top; });
     say('[packs] densest village: ' + JSON.stringify(best));
     await launch(p, { from: 'DYU', to: 'KQT', ac: 'dhc6', airborne: true }); await settle(p, sleep, 3000);
-    await over(p, sleep, best.lat - 0.008, best.lon, 260); await shot('village-after');
-    await over(p, sleep, spot[0], spot[1], 260); await shot('same-place-after');
-    await p.evaluate(() => { clearInterval(window.__hold); FST.flight.stop(); FST.app.show('missions'); }); await sleep(1000); await shot('missions');
-    await p.evaluate(() => FST.app.show('career')); await sleep(800); await shot('career'); } },
+    await over(p, sleep, best.lat - 0.008, best.lon, 260); await shot('village-with');
+    await p.evaluate(() => { clearInterval(window.__hold); FST.flight.stop(); FST.app.show('downloads'); });
+    await p.locator('[data-pack="vakhsh"] button', { hasText: 'Нест' }).click(); await p.locator('[data-pack="vakhsh"] button', { hasText: 'Боз' }).click(); await sleep(3000);
+    await launch(p, { from: 'DYU', to: 'KQT', ac: 'dhc6', airborne: true }); await settle(p, sleep, 3000);
+    await over(p, sleep, best.lat - 0.008, best.lon, 260); await shot('village-without'); } },
   { name: 'map', async run(p, shot, sleep) { await p.evaluate(() => FST.app.openMap(false)); await p.click('#mapTj'); await sleep(1500); await shot('country');
     await mapShot(p, shot, sleep, 'Душанбе', -1, 'dushanbe'); await mapShot(p, shot, sleep, 'Норак', 0, 'norak'); await mapShot(p, shot, sleep, 'Вахш', 1, 'vakhsh'); await mapShot(p, shot, sleep, 'Хоруғ', 0, 'khorog');
     say('[map] ' + await p.evaluate(() => JSON.stringify({ surveyed: FST.geo.real.loaded, districts: FST.geo.real.districts.length, places: FST.geo.real.places.length }))); } },

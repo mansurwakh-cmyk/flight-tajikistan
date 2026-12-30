@@ -62,6 +62,12 @@ function elevation(work) {
   };
 }
 
+/* in a village a big footprint with no tags is a courtyard house, not a block of flats */
+function villageKind(t, w, d) {
+  const kind = G.buildingKind(t, w, d);
+  return kind === 1 && !/^(apartments|dormitory)$/.test(t.building) && !(parseFloat(t['building:levels']) > 2) ? 0 : kind;
+}
+
 /* every mapped building outside the shipped city boxes, grouped in cells of a tenth of a degree */
 async function villageBuildings(features, cities) {
   const boxes = cities.map(c => Object.assign({ k: Math.cos(c.lat * D) }, c)), cells = new Map();
@@ -74,7 +80,7 @@ async function villageBuildings(features, cities) {
       const i = Math.floor(b.lat * 10), j = Math.floor(b.lon * 10), id = 'pk' + i + '_' + j;
       let cell = cells.get(id);
       if (!cell) cells.set(id, cell = { id, lat: (i + 0.5) / 10, lon: (j + 0.5) / 10, rec: [] });
-      const kind = G.buildingKind(f.properties, b.w, b.d), x = (b.lon - cell.lon) * MLON * Math.cos(cell.lat * D), z = (b.lat - cell.lat) * MLAT;
+      const kind = villageKind(f.properties, b.w, b.d), x = (b.lon - cell.lon) * MLON * Math.cos(cell.lat * D), z = (b.lat - cell.lat) * MLAT;
       cell.rec.push([Math.round(x), Math.round(z), Math.min(255, Math.round(b.w)), Math.min(255, Math.round(b.d)), Math.round(b.ang / Math.PI * 255) & 255,
         Math.min(255, Math.round(G.buildingHeight(f.properties, kind, b.w, b.d, cell.rec.length))), kind]);
     }
@@ -118,7 +124,7 @@ async function build(out, specs, grid, features, cities) {
   return index;
 }
 
-module.exports = { build, buildPack, villageBuildings, PACKS };
+module.exports = { build, buildPack, villageBuildings, villageKind, PACKS };
 if (require.main === module) {
   const [work, out] = process.argv.slice(2);
   const grid = elevation(work);

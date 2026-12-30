@@ -12,6 +12,8 @@ let failed = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m);
   }
   ok(true, 'own SHA-256 agrees with Node on eight lengths');
 
+  ok(builder.villageKind({ building: 'yes' }, 30, 20) === 0 && builder.villageKind({ building: 'apartments' }, 30, 20) === 1 && builder.villageKind({ building: 'school' }, 30, 20) === 4, 'untagged village buildings are low houses; tagged ones keep their type');
+
   /* a tiny pack from made-up data: one building in one cell, heights that slope east */
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'packs-'));
   const grid = async (lat0, lon0, step, nx, ny) => Int16Array.from({ length: nx * ny }, (_, k) => 1000 + (k % nx) * 3 + Math.floor(k / nx) - (k % 7 === 0 ? 500 : 0));
