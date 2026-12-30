@@ -330,7 +330,7 @@
       if (e.type === 'bounce') F.audio.thud(false);
       if (e.type === 'flameout') say(F.t('lowFuel'), 5000);
       if (e.type === 'pushbackDone') say(F.t('pushbackDone'), 7000);
-      if (e.type === 'fault') F.online.report('physics', 'flight state reset after a non-finite value', fl.spec.id + ' alt ' + Math.round(s.alt));
+      if (e.type === 'fault') F.report('physics', 'flight state reset after a non-finite value', fl.spec.id + ' alt ' + Math.round(s.alt));
       if (e.type === 'crash') { F.audio.thud(true); const key = { gear: 'gearC', bank: 'bankC' }[e.why] || e.why; setTimeout(() => { if (fl.active) F.app.crashed(F.t(key)); }, 1200); }
     }
   }

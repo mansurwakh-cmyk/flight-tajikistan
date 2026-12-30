@@ -111,9 +111,9 @@
 <pre id="errors" class="hidden"></pre>
 
 <script>
-window.fstError = function (text) { var b = document.getElementById('errors'); b.classList.remove('hidden'); if (b.textContent.indexOf(text) < 0 && b.textContent.split('\n').length < 9) b.textContent += text + '\n'; if (window.FST && window.FST.online) window.FST.online.report('error', String(text).split(' @ ')[0], text); };
+window.fstError = function (text) { var b = document.getElementById('errors'); b.classList.remove('hidden'); if (b.textContent.indexOf(text) < 0 && b.textContent.split('\n').length < 9) b.textContent += text + '\n'; if (window.FST && window.FST.report) window.FST.report('error', String(text).split(' @ ')[0], text); };
 window.addEventListener('error', function (e) { window.fstError((e.message || e) + ' @ ' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '')); });
-window.addEventListener('unhandledrejection', function (e) { var r = e.reason || {}; if (window.FST && window.FST.online && r.stack) window.FST.online.report('error', r.message || String(r), r.stack); });
+window.addEventListener('unhandledrejection', function (e) { var r = e.reason || {}; if (window.FST && window.FST.report && r.stack) window.FST.report('error', r.message || String(r), r.stack); });
 </script>
 <script src="https://cdn.jsdelivr.net/npm/babylonjs@7.54.3/babylon.js" crossorigin="anonymous"></script>
 <script src="js/geo.js"></script>

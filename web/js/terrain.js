@@ -301,5 +301,5 @@
     };
     return api;
   }
-  F.terrain = { create, vectors: prepVectors, groundColor, villageLayout, reset: () => { vectors = null; } };
+  F.terrain = { create, vectors: prepVectors, groundColor, villageLayout, reset: () => { vectors = null; prepVectors(); } };
 })();

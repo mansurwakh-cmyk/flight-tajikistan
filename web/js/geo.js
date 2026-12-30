@@ -384,6 +384,7 @@
   function rawHeight(lat, lon) {
     const real_ = demHeight(lat, lon);
     if (real_ != null) {
+      if (!dem) return real_; // only a downloaded pack covers this point
       /* blend into the synthetic world near the edge of the surveyed grid */
       const edge = Math.min(lat - dem.lat0, dem.lat0 + (dem.ny - 1) * dem.step - lat, lon - dem.lon0, dem.lon0 + (dem.nx - 1) * dem.step - lon);
       if (edge >= 0.15) return real_;
