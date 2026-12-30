@@ -1,0 +1,2 @@
+Buildings: © OpenStreetMap contributors, Open Database License (ODbL) 1.0 — https://www.openstreetmap.org/copyright
+Elevation: Terrain Tiles on AWS (Mapzen; SRTM, GMTED and others) — https://registry.opendata.aws/terrain-tiles/
