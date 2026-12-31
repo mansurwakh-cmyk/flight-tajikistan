@@ -1,0 +1,4 @@
+[earth] console error: Failed to load resource: the server responded with a status of 404 (Not Found)
+[earth] loaded in 10.4 s
+[earth] console warning: Failed to execute 'requestFullscreen' on 'Element': API can only be initiated by a user gesture.
+[earth] active meshes 200/1057, fps(swiftshader) 3.1
