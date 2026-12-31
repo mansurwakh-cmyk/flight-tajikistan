@@ -16,7 +16,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - run: python3 -c "import numpy, PIL" 2>/dev/null || pip install --quiet numpy pillow
       - run: node tests/geodata.test.js
+      - run: node tests/global.test.js
       - run: node tests/physics.test.js
       - run: node tests/landing.test.js
       - run: node tests/server.test.js
@@ -50,7 +52,7 @@ jobs:
         with:
           name: geodata
           path: web/data
-      - run: test -s web/data/world.json && test -s web/data/dem.bin
+      - run: test -s web/data/world.json && test -s web/data/dem.bin && test -s web/data/global/index.json
       - run: npm install
       - run: npm run web
         env:
@@ -88,7 +90,7 @@ jobs:
         with:
           name: geodata
           path: web/data
-      - run: test -s web/data/world.json && test -s web/data/dem.bin
+      - run: test -s web/data/world.json && test -s web/data/dem.bin && test -s web/data/global/index.json
       - run: npm install
       - run: npm run web
         env:

@@ -24,6 +24,14 @@ jobs:
           key: geodata-${{ steps.month.outputs.m }}
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
       - run: ./tools/geodata.sh
+      # the rest of the planet: elevation, coasts, satellite colours, airports and cities (tools/world.py)
+      - uses: actions/cache@v4
+        with:
+          path: .geowork/global
+          key: global-${{ steps.month.outputs.m }}-${{ hashFiles('tools/world.py') }}
+          restore-keys: global-${{ steps.month.outputs.m }}-
+      - run: python3 -c "import numpy, PIL" 2>/dev/null || pip install --quiet numpy pillow
+      - run: python3 tools/world.py web/data/global --cache .geowork/global
       - uses: actions/upload-artifact@v4
         with:
           name: geodata

@@ -15,6 +15,16 @@ const mapShot = async (p, shot, sleep, q, zoom, label) => {
   for (let i = 0; i < zoom; i++) await p.click('#mapZin'); for (let i = 0; i > zoom; i--) await p.click('#mapZout'); await sleep(800); await shot(label);
 };
 module.exports = [
+  /* the whole world: real flights far from Tajikistan */
+  { name: 'earth', async run(p, shot, sleep) {
+    say('[earth] ' + await p.evaluate(() => JSON.stringify({ loaded: FST.earth.loaded, blocks: FST.earth.index && FST.earth.index.blocks.length, airports: FST.earth.airports.length, cities: FST.earth.cities.length })));
+    const go = (from, to) => p.evaluate(async ([from, to]) => { clearInterval(window.__hold); await FST.app.launch({ from: FST.earth.airport(from), to: FST.earth.airport(to), ac: 'a320', airborne: true, pax: 0, payload: 0 }); }, [from, to]);
+    for (const [label, from, to, lat, lon, agl, psi] of [['london', 'EGLL', 'LFPG', 51.49, -0.2, 700, 1.57], ['newyork', 'KJFK', 'KBOS', 40.68, -74.02, 700, 0], ['nuuk', 'BGGH', 'BGSF', 64.19, -51.75, 800, 0.3],
+      ['dubai', 'OMDB', 'OTHH', 25.17, 55.24, 800, 1.2], ['alps', 'LSGG', 'LIPZ', 45.9, 6.9, 1500, 1.57], ['everest', 'VNKT', 'VQPR', 27.93, 86.9, 1200, 0.6], ['sydney', 'YSSY', 'YMML', -33.86, 151.19, 700, 0.5], ['fiji', 'NFFN', 'NZAA', -17.75, 177.45, 1500, 1.57]]) {
+      try { await go(from, to); await settle(p, sleep, 8000); await shot(label + '-departure'); await over(p, sleep, lat, lon, agl, psi); await shot(label);
+        say('[earth] ' + label + ' ' + await p.evaluate(() => JSON.stringify({ ground: Math.round(FST.geo.height(FST.flight.s.lat, FST.flight.s.lon)), hour: +FST.flight.s.time.toFixed(0), air: FST.geo.airports.filter(a => a.global).length, err: (document.querySelector('#errors') || {}).textContent }))); }
+      catch (e) { say('[earth] ' + label + ' failed: ' + e.message.slice(0, 300)); }
+    } } },
   /* a real download of a published region pack, then the same village with and without it */
   { name: 'packs', async run(p, shot, sleep) {
     await p.evaluate(() => FST.app.show('downloads'));
