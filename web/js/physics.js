@@ -43,14 +43,17 @@
   const vRef = s => vStall(s, 3) * 1.3;
 
   function airportNear(lat, lon) {
-    for (const a of F.geo.airports) if (Math.abs(a.lat - lat) < 0.05 && Math.abs(a.lon - lon) < 0.06) return a;
+    const wide = 0.06 / Math.max(0.25, Math.cos(lat * D));
+    for (const a of F.geo.airports) if (Math.abs(a.lat - lat) < 0.05 && Math.abs(F.geo.wrap180(a.lon - lon)) < wide) return a;
     return null;
   }
   function runwayAt(lat, lon) {
+    const wide = 0.06 / Math.max(0.25, Math.cos(lat * D));
+    const on = a => { const c = F.geo.rwyCoords(a, lat, lon); return Math.abs(c.along) < a.len / 2 + 60 && Math.abs(c.across) < a.width / 2 + 8; };
     for (const a of F.geo.airports) {
-      if (Math.abs(a.lat - lat) > 0.05 || Math.abs(a.lon - lon) > 0.06) continue;
-      const c = F.geo.rwyCoords(a, lat, lon);
-      if (Math.abs(c.along) < a.len / 2 + 60 && Math.abs(c.across) < a.width / 2 + 8) return a;
+      if (Math.abs(a.lat - lat) > 0.09 || Math.abs(F.geo.wrap180(a.lon - lon)) > wide * 1.6) continue;
+      if (on(a)) return a;
+      if (a.extra) for (const r of a.extra) if (on(r)) return r;
     }
     return null;
   }
@@ -59,7 +62,7 @@
     if (runwayAt(lat, lon)) return true;
     const a = airportNear(lat, lon); if (!a || a.type === 'fiction') return false;
     const c = F.geo.rwyCoords(a, lat, lon), x = c.across, z = c.along;
-    const big = a.type !== 'field';
+    const big = a.type === 'real' || a.type === 'intl';
     if (x > 125 && x < (big ? 358 : 342) && z > (big ? -640 : -100) && z < (big ? 620 : 100)) return true; // apron
     if (big && x > -143 && x < -117 && Math.abs(z) < a.len * 0.4 + 30) return true;                   // second taxiway
     if (x > 126 && x < 158 && Math.abs(z) < a.len * 0.4 + 30) return true;                          // parallel taxiway
@@ -240,12 +243,15 @@
     const mach = V / Math.max(295, 340 - s.alt * 0.0041);
     let CD = sp.cd0 + s.gearPos * 0.018 * (sp.fixedGear ? 0 : 1) + Math.max(flapCd, s.flapPos / 30 * 0.02) + s.spoilerPos * 0.06 + k * CL * CL + Math.abs(beta) * 0.12;
     if (mach > 0.82) CD += 25 * (mach - 0.82) ** 2;
+    CD += (s.damage || 0) * 0.012 + (s.ice || 0) * 0.015;
+    CL *= 1 - (s.ice || 0) * 0.2;
     CD += Math.sin(clamp(alpha, -1.4, 1.4)) ** 2 * (alpha > as ? 1.1 : 0);
     /* ground effect: within about one wingspan of the ground induced drag falls and lift rises a little */
     const hOverB = s.onGround ? 0.12 : Math.max(0.12, (s.agl + sp.gearH * 0.5) / sp.span);
     if (hOverB < 1) { const phi = (16 * hOverB) ** 2 / (1 + (16 * hOverB) ** 2), near = 1 - hOverB; CD -= k * CL * CL * (1 - phi) * near; if (!s.onGround) CL *= 1 + 0.06 * near * near; }
 
-    let T = sp.thrust * s.engine * Math.pow(air / 1.225, 0.7) * (sp.prop ? Math.max(0.15, 1 - V / (sp.vprop || 150)) : 1 - 0.22 * Math.min(1, V / 280));
+    const lost = s.dead || 0; // engines out (fire, bird strike, failure): see emergency.js
+    let T = (1 - lost / sp.engines) * sp.thrust * s.engine * Math.pow(air / 1.225, 0.7) * (sp.prop ? Math.max(0.15, 1 - V / (sp.vprop || 150)) : 1 - 0.22 * Math.min(1, V / 280));
     if (s.alt > sp.ceil) T *= Math.max(0.2, 1 - (s.alt - sp.ceil) / 1500);
     if (s.engState !== 'off') s.fuel = Math.max(0, s.fuel - sp.tsfc * (T + 0.03 * sp.thrust) * dt);
 
@@ -284,7 +290,7 @@
       }
       pc += -beta * 0.7; // dihedral effect: rudder also rolls
       if (alpha > as) { qc -= (alpha - as) * 2 + 0.04; pc += Math.sin(s.time * 5) * 0.12; s.gammaHold = Math.min(s.gammaHold, 0); }
-      const rc = g / Math.max(V, 30) * Math.sin(s.phi) * cp + beta * 1.6 + s.rudder * sp.rud;
+      const rc = g / Math.max(V, 30) * Math.sin(s.phi) * cp + beta * 1.6 + s.rudder * sp.rud + (s.yawPull || 0);
       s.q += (qc * eff - (1 - eff) * 0.12 - s.q) * Math.min(1, dt * sp.kq);
       s.p += (pc * eff - s.p) * Math.min(1, dt * sp.kp);
       s.r += (rc - s.r) * Math.min(1, dt * sp.kr);
@@ -306,12 +312,12 @@
     }
     s.psi = (s.psi % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
 
-    s.lat += s.vel[2] * dt / geo.MLAT;
-    s.lon += s.vel[0] * dt / (geo.MLON * Math.cos(s.lat * D));
+    s.lat = clamp(s.lat + s.vel[2] * dt / geo.MLAT, -89, 89);
+    s.lon = geo.wrap180(s.lon + s.vel[0] * dt / (geo.MLON * Math.max(0.02, Math.cos(s.lat * D))));
     s.alt += s.vel[1] * dt;
     s.distance += Math.hypot(s.vel[0], s.vel[2]) * dt;
 
-    const water = geo.waterAt(s.lat, s.lon);
+    const water = s.onGround || s.agl < 1500 ? geo.waterAt(s.lat, s.lon) : null; // coastline tests are only needed low down
     let ground = geo.height(s.lat, s.lon);
     if (water && Number.isFinite(water.level)) ground = Math.max(ground, water.level); // surveyed water has no level of its own: the terrain is its surface
     s.ground = ground;

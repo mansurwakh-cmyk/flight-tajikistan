@@ -15,9 +15,18 @@
     const x = Math.cos(a * D2R) * Math.sin(c * D2R) - Math.sin(a * D2R) * Math.cos(c * D2R) * Math.cos((d - b) * D2R);
     return (Math.atan2(y, x) / D2R + 360) % 360;
   }
+  const wrap180 = d => (d > 180 ? d - 360 : d < -180 ? d + 360 : d);
   function offset(lat, lon, hdg, dist) {
-    return { lat: lat + Math.cos(hdg * D2R) * dist / MLAT, lon: lon + Math.sin(hdg * D2R) * dist / (MLON * Math.cos(lat * D2R)) };
+    return { lat: lat + Math.cos(hdg * D2R) * dist / MLAT, lon: wrap180(lon + Math.sin(hdg * D2R) * dist / (MLON * Math.max(0.02, Math.cos(lat * D2R)))) };
   }
+  /* great circle: the point `dist` metres from (lat, lon) on the initial bearing, and the point a share f of the way to (c, d) */
+  function direct(lat, lon, brg, dist) {
+    const p = lat * D2R, r = dist / 6371000, t = brg * D2R;
+    const q = Math.asin(Math.sin(p) * Math.cos(r) + Math.cos(p) * Math.sin(r) * Math.cos(t));
+    const l = lon * D2R + Math.atan2(Math.sin(t) * Math.sin(r) * Math.cos(p), Math.cos(r) - Math.sin(p) * Math.sin(q));
+    return { lat: q / D2R, lon: ((l / D2R + 540) % 360) - 180 };
+  }
+  const along = (a, b, c, d, f) => direct(a, b, bearing(a, b, c, d), haversine(a, b, c, d) * f);
 
   /* ---------- places: [id, lat, lon, elev, size, region, tj, ru, en] ---------- */
   const P = [
@@ -255,6 +264,7 @@
   /* finer grids from downloaded region packs, coarsest first; each fades in over its outer 0.03 degrees */
   let patches = [];
   function demHeight(lat, lon) {
+    if (F.tiles) { const fine = F.tiles.height(lat, lon); if (fine != null) return fine; } // streamed high-resolution tiles
     let h = dem ? gridHeight(dem, lat, lon) : null;
     for (let n = 0; n < patches.length; n++) {
       const p = patches[n], v = gridHeight(p, lat, lon); if (v == null) continue;
@@ -287,7 +297,7 @@
     builtGrid.clear(); for (const c of cells.values()) countBuildings(c);
     for (const a of airports) if (a._demElev) { a._p = a._ends = null; a.elev = Math.round(demHeight(a.lat, a.lon)); }
     for (const p of places) { const h = demHeight(p.lat, p.lon); if (h != null) p.elev = Math.round(h); }
-    if (real.loaded) pads = airports.map(padInfo);
+    if (real.loaded) pads = allRunways();
   }
   /* integer deltas in 1e-5 degrees -> [[lat, lon], ...] */
   function decode(a) { const out = []; let la = 0, lo = 0; for (let i = 0; i < a.length; i += 2) { la += a[i]; lo += a[i + 1]; out.push([la / 1e5, lo / 1e5]); } return out; }
@@ -305,7 +315,6 @@
       }
     };
   }
-  const wrap180 = d => ((d % 360) + 540) % 360 - 180;
   /* move our airfields onto the surveyed runway centre, direction and length */
   function adoptRunways(list) {
     for (const a of airports) {
@@ -340,7 +349,7 @@
     adoptRunways(w.airports || []);
     for (const a of airports) { a._p = a._ends = null; const h = a.type === 'intl' ? null : demHeight(a.lat, a.lon); if (h != null) { a.elev = Math.round(h); a._demElev = true; } }
     for (const p of places) { const h = demHeight(p.lat, p.lon); if (h != null) p.elev = Math.round(h); }
-    pads = airports.map(padInfo);
+    pads = allRunways();
     real.loaded = true;
   }
   /* nearest surveyed settlement within about `km` */
@@ -382,16 +391,18 @@
   }
 
   function rawHeight(lat, lon) {
-    const real_ = demHeight(lat, lon);
+    const real_ = demHeight(lat, lon), world = F.earth && F.earth.loaded;
+    const home = lat > B.lat0 && lat < B.lat1 && lon > B.lon0 && lon < B.lon1;
+    const beyond = () => { const h = F.earth.height(lat, lon); return h != null ? h : home ? synthHeight(lat, lon) : 0; };
     if (real_ != null) {
-      if (!dem) return real_; // only a downloaded pack covers this point
+      if (!dem) return real_; // only a pack or a streamed tile covers this point
       /* blend into the synthetic world near the edge of the surveyed grid */
       const edge = Math.min(lat - dem.lat0, dem.lat0 + (dem.ny - 1) * dem.step - lat, lon - dem.lon0, dem.lon0 + (dem.nx - 1) * dem.step - lon);
-      if (edge >= 0.15) return real_;
-      const t = Math.max(0, edge / 0.15);
-      return real_ * t + synthHeight(lat, lon) * (1 - t);
+      if (edge >= 0.15 || edge < 0) return real_;
+      const t = edge / 0.15;
+      return real_ * t + (world ? beyond() : synthHeight(lat, lon)) * (1 - t);
     }
-    return synthHeight(lat, lon);
+    return world ? beyond() : synthHeight(lat, lon);
   }
   function synthHeight(lat, lon) {
     build();
@@ -411,13 +422,15 @@
 
   /* airport pads flatten terrain */
   function padInfo(a) { return { a, c: Math.cos(a.hdg * D2R), s: Math.sin(a.hdg * D2R), kx: MLON * Math.cos(a.lat * D2R) }; }
-  let pads = airports.map(padInfo);
+  const allRunways = () => airports.flatMap(a => [a, ...(a.extra || [])]).map(padInfo);
+  let pads = allRunways();
   function rwyCoords(a, lat, lon) { // along / across metres from runway centre
-    const p = a._p || (a._p = padInfo(a)), e = (lon - a.lon) * p.kx, n = (lat - a.lat) * MLAT;
+    const p = a._p || (a._p = padInfo(a)), e = wrap180(lon - a.lon) * p.kx, n = (lat - a.lat) * MLAT;
     return { along: e * p.s + n * p.c, across: e * p.c - n * p.s };
   }
-  function addAirport(a) { airports.push(a); pads = airports.map(padInfo); }
-  function removeAirport(id) { const i = airports.findIndex(a => a.id === id); if (i >= 0) { airports.splice(i, 1); pads = airports.map(padInfo); } }
+  const refreshPads = () => { pads = allRunways(); };
+  function addAirport(a) { airports.push(a); pads = allRunways(); }
+  function removeAirport(id) { const i = airports.findIndex(a => a.id === id); if (i >= 0) { airports.splice(i, 1); pads = allRunways(); } }
 
   function height(lat, lon) {
     let h = rawHeight(lat, lon);
@@ -435,7 +448,7 @@
     }
     for (const p of pads) {
       const a = p.a, n = (lat - a.lat) * MLAT; if (Math.abs(n) > 6000) continue;
-      const e = (lon - a.lon) * p.kx; if (Math.abs(e) > 6000) continue;
+      const e = wrap180(lon - a.lon) * p.kx; if (Math.abs(e) > 6000) continue;
       const al = Math.abs(e * p.s + n * p.c), ac = Math.abs(e * p.c - n * p.s);
       const d = Math.max(al - a.len / 2 - 250, ac - 640, 0);
       if (d < 1600) { const t = d / 1600, s = t * t * (3 - 2 * t); h = a.elev * (1 - s) + h * s; }
@@ -445,9 +458,12 @@
   function waterAt(lat, lon) {
     if (real.loaded) for (const w of real.index.water.find(lat, lat, lon, lon)) if (lat >= w.box[0] && lat <= w.box[1] && lon >= w.box[2] && lon <= w.box[3] && w.rings.some(r => inRing(lat, lon, r))) return w;
     for (const l of lakes) { const b = l.box; if (lat < b[0] || lat > b[1] || lon < b[2] || lon > b[3]) continue; if (segDist(lat, lon, l.pts, MLON * Math.cos(lat * D2R)) < l.w) return l; }
+    if (F.earth && F.earth.loaded && !(lat > 36.6 && lat < 41.1 && lon > 67.3 && lon < 75.2) && F.earth.water(lat, lon))
+      return pads.some(p => { const c = rwyCoords(p.a, lat, lon); return Math.abs(c.along) < p.a.len / 2 + 200 && Math.abs(c.across) < 500; }) ? null : SEA_WATER; // airports built into the sea stay dry
     return null;
   }
 
+  const SEA_WATER = { id: 'sea' };
   /* natural-looking polyline between coarse control points (deterministic) */
   function meander(pts, amp, stepM) {
     const out = [];
@@ -479,6 +495,6 @@
     const score = e => Math.min(e.margin, 40) + (windSpd || 0) * 8 * Math.cos(((windFrom || 0) - e.hdg) * D2R);
     const ends = runwayEnds(a); return score(ends[0]) >= score(ends[1]) ? ends[0] : ends[1];
   }
-  F.geo = { meander, runwayEnds, bestRunway, D2R, MLAT, MLON, places, regions, airports, rivers, ridges, peaks, lakes, roads, border, bounds: B, height, waterAt, noise, hash, haversine, bearing, offset, rwyCoords, segDist, addAirport, removeAirport, build, real, applyWorld, demHeight, setPacks, buildingsNear, decode, settlementNear, districtAt, regionAt };
+  F.geo = { meander, runwayEnds, bestRunway, D2R, MLAT, MLON, places, regions, airports, rivers, ridges, peaks, lakes, roads, border, bounds: B, height, waterAt, noise, hash, haversine, bearing, offset, direct, along, wrap180, rwyCoords, segDist, addAirport, removeAirport, build, real, applyWorld, demHeight, refreshPads, setPacks, buildingsNear, decode, settlementNear, districtAt, regionAt };
   if (typeof module !== 'undefined') module.exports = F.geo;
 })(typeof window !== 'undefined' ? window : globalThis);

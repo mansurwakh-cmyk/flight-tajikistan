@@ -13,3 +13,4 @@ server/data/
 *.p12
 *.jks
 *.keystore
+__pycache__/
