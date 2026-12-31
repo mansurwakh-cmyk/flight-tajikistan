@@ -253,7 +253,7 @@
     const lost = s.dead || 0; // engines out (fire, bird strike, failure): see emergency.js
     let T = (1 - lost / sp.engines) * sp.thrust * s.engine * Math.pow(air / 1.225, 0.7) * (sp.prop ? Math.max(0.15, 1 - V / (sp.vprop || 150)) : 1 - 0.22 * Math.min(1, V / 280));
     if (s.alt > sp.ceil) T *= Math.max(0.2, 1 - (s.alt - sp.ceil) / 1500);
-    if (s.engState !== 'off') s.fuel = Math.max(0, s.fuel - sp.tsfc * (T + 0.03 * sp.thrust) * dt);
+    if (s.engState !== 'off') s.fuel = Math.max(0, s.fuel - sp.tsfc * (T + 0.03 * sp.thrust) * (sp.burn || 1) * dt);
 
     const m = mass(s), L = qbar * sp.S * CL, Dg = qbar * sp.S * CD, side = -qbar * sp.S * 0.9 * beta;
     const d = dot(u, vh); let n = [u[0] - vh[0] * d, u[1] - vh[1] * d, u[2] - vh[2] * d];

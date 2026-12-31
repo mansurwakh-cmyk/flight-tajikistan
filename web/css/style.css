@@ -166,6 +166,16 @@ header{display:flex;gap:10px;align-items:center;justify-content:space-between;ma
 table{width:100%;border-collapse:collapse;font-size:12.5px}td{padding:3px 4px;border-bottom:1px solid var(--line)}td:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .chat{height:92px;overflow-y:auto;touch-action:pan-y;font-size:12px;background:#06101f;border-radius:8px;padding:5px;margin:5px 0}
 /* map */
+#globeWrap{position:fixed;inset:0;background:#05080f;z-index:7}
+#globeCanvas{width:100%;height:100%;touch-action:none;display:block}
+#globeTop{position:absolute;top:6px;left:calc(8px + var(--sl));right:calc(8px + var(--sr));display:flex;gap:5px}
+#globeTop input{flex:1;min-width:0}
+#globeHits{position:absolute;top:48px;left:calc(52px + var(--sl));display:flex;flex-direction:column;gap:3px;max-height:70%;overflow:auto}
+#globeHits button{text-align:left;font-size:12px}
+#globeCard{position:absolute;left:calc(8px + var(--sl));bottom:calc(8px + var(--sb));background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 11px;max-width:330px;font-size:12.5px}
+.pickRow{display:flex;gap:4px;flex-wrap:nowrap}.pickRow select{flex:1;min-width:0}
+.pickCard{min-width:210px;max-width:260px}
+#pickSearch{width:100%;margin-bottom:6px}
 #mapWrap{position:fixed;inset:0;background:#2b3a34;z-index:5}
 #mapCanvas{width:100%;height:100%}
 #mapTop{position:absolute;top:6px;left:calc(8px + var(--sl));right:calc(8px + var(--sr));display:flex;gap:5px}

@@ -28,6 +28,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await ctx.route('**/raw.githubusercontent.com/**', r => r.fulfill({ path: path.join(packDir, r.request().url().split('/packs/')[1]), headers: { 'Access-Control-Allow-Origin': '*' } }));
     await page.goto(URL_);
     await page.waitForSelector('.menu', { timeout: 60000 });
+    await page.evaluate(() => { FST.app.getSave().settings.emergencies = 'off'; }); // random failures would make this test random; they are tested on demand
     return page;
   }
   const page = await open(), ev = f => page.evaluate(f);
@@ -117,7 +118,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await ev(() => { FST.flight.action('ap:appr'); FST.flight.rate = 16; });
   ok(await ev(() => FST.flight.s.ap.lat === 'NAV' && !!FST.flight.s.ap.appr), 'APPR far from the airport is armed, not flown blindly');
   await page.waitForSelector('#screen table', { timeout: 240000 }).catch(() => {});
-  const rep = await page.locator('#screen').innerText(); await shot('14-report'); ok(/fpm/.test(rep) && /\/100/.test(rep) && await ev(() => !!FST.flight.info.landed.runway), 'autoland → flight report with landing score: ' + rep.replace(/\s+/g, ' ').slice(0, 160));
+  ok(/fpm/.test(rep) && /\/100/.test(rep) && await ev(() => !!FST.flight.info.landed.runway), 'autoland → flight report with landing score: ' + rep.replace(/\s+/g, ' ').slice(0, 160));
   await click('Анҷоми парвоз'); ok(await ev(() => FST.app.getSave().flights === 1), 'flight saved to history');
 
   /* ---------- airliner in cruise: gear, speed brake ---------- */
@@ -367,6 +368,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await w.evaluate(() => { const s = FST.flight.s; s.lat = 37.5; s.lon = 63.2; s.alt = 4000; }); await sleep(2500);
     ok(await w.evaluate(() => { const s = FST.flight.s; return !s.crashed && FST.geo.height(37.5, 63.2) >= 0; }), 'flying outside Tajikistan');
     await w.screenshot({ path: path.join(shots, '30-world.png') });
+    await w.click('[data-act=pause]'); await w.locator('#screen button', { hasText: 'Ба меню' }).click();
+    await w.locator('#screen button', { hasText: 'ПАРВОЗ' }).first().click(); await w.locator('.pickRow button').first().click();
+    await w.fill('#pickSearch', 'london'); await sleep(300);
+    await w.locator('.pickCard', { hasText: 'LHR' }).locator('button').first().click(); await sleep(300);
+    ok(await w.evaluate(() => FST.app.getSave().plan.from === 'EGLL') && /km/.test(await w.locator('#screen .card').innerText()), 'any airport can be searched and chosen as departure');
+    await w.locator('#screen button', { hasText: 'Глобус' }).click(); await sleep(800);
+    ok(await w.evaluate(() => !document.querySelector('#globeWrap').classList.contains('hidden')), 'the globe opens with the route');
+    await w.fill('#globeSearch', 'dush'); await w.locator('#globeHits button').first().click(); await sleep(500);
+    ok(await w.locator('#globeCard button').count() === 2, 'globe search shows the place with departure/destination buttons');
+    await w.screenshot({ path: path.join(shots, '32-globe.png') });
+    await w.click('#globeZin'); await w.click('#globeClose');
     await ctx.close();
   }
 

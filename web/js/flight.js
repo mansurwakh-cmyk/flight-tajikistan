@@ -105,7 +105,7 @@
     fl.stop();
     const spec = F.getAircraft(cfg.ac), a = cfg.from, b = cfg.to;
     const end = depEnd(a), tripKm = geo.haversine(a.lat, a.lon, b.lat, b.lon) / 1000;
-    const fuel = cfg.fuel != null ? cfg.fuel : Math.min(spec.fuelMax, fl.fuelFor(spec, tripKm) * 1.4 + spec.fuelMax * 0.12);
+    const fuel = cfg.fuel != null ? cfg.fuel : Math.min(spec.fuelMax, fl.fuelFor(spec, tripKm) * 1.4 + spec.fuelMax * (spec.prop ? 0.45 : 0.15));
     const gate = cfg.start === 'gate' && !cfg.airborne ? O.gateFor(a, spec, cfg.gateN || 0) : null;
     const bags = gate ? (cfg.pax || 0) * 20 : 0; // bags still on the apron when starting at the gate
     const o = { hdg: end.hdg, fuel, payload: Math.max(0, (cfg.payload || 0) - bags) };
@@ -146,7 +146,7 @@
     else say(cfg.airborne ? F.t('help') : F.L(F.paText.board).replace('{al}', cfg.airline.name).replace('{ap}', apName(b)) + ' · ' + F.t('help'), 12000);
     F.audio.chime();
   };
-  fl.fuelFor = (spec, km) => spec.tsfc * spec.thrust * (spec.prop ? 0.55 : 0.2) * (km * 1000 / spec.cruise + 600);
+  fl.fuelFor = (spec, km) => F.planner.fuelFor(spec, km);
 
   fl.stop = function () {
     fl.active = false; fl.em = null; fl.plan = null; if (emFx) emFx.clear(); $('mayday').classList.add('hidden');

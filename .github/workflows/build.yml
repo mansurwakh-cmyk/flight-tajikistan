@@ -20,6 +20,7 @@ jobs:
       - run: node tests/geodata.test.js
       - run: node tests/global.test.js
       - run: node tests/emergency.test.js
+      - run: node tests/planner.test.js
       - run: node tests/physics.test.js
       - run: node tests/landing.test.js
       - run: node tests/server.test.js

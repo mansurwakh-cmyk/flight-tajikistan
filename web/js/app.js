@@ -72,8 +72,18 @@
     const km = geo.haversine(a.lat, a.lon, b.lat, b.lon) / 1000;
     const hours = km / (spec.cruise * 3.6) + (spec.prop ? 0.15 : 0.25);
     const short = Math.min(a.len, b.len) < spec.minRwy;
-    const range = P && F.flight.fuelFor(spec, km) * 1.1 > spec.fuelMax;
-    return { a, b, spec, km, hours, short, range, ok: !short && !range };
+    const range = F.flight.fuelFor(spec, km) * 1.1 > spec.fuelMax;
+    /* too far for one tank: the chain of airports to refuel at, if there is one */
+    const stops = range && F.earth && F.earth.loaded ? F.planner.stops(a, b, spec, geo, F.earth.airportsNear) : null;
+    const leg = stops && stops.length ? stops[0] : b;
+    return { a, b, spec, km, hours, short, range, stops, leg, ok: !short && !range };
+  }
+  const apLabel = a => (a.type === 'fiction' ? '◇ ' : '') + a.name[F.lang] + (a.iata !== '—' && a.type !== 'fiction' ? ' (' + a.iata + ')' : '');
+  function flyPlan(p, airborne) {
+    const to = p.leg;
+    if (to.global) F.earth.pinned.push(to);
+    const cfg = { from: p.a, to, ac: p.spec.id, leg: to !== p.b };
+    launch(airborne ? Object.assign(cfg, { airborne: true, pax: 0, payload: 0 }) : Object.assign(cfg, { pax: Math.round(p.spec.seats * 0.6), payload: p.spec.seats * 60, start: save.settings.start, gateN: save.flights }));
   }
   const hm = hrs => Math.floor(hrs) + ':' + String(Math.round((hrs % 1) * 60) % 60).padStart(2, '0');
   const demand = (spec, km, toId) => F.economy.demand(save, toId);
@@ -84,12 +94,15 @@
   const SCREENS = {
     fly() {
       const p = plan(), sel = save.plan;
-      const aps = geo.airports.map(a => [a.id, (a.type === 'fiction' ? '◇ ' : '') + a.name[F.lang] + (a.iata !== '—' && a.type !== 'fiction' ? ' (' + a.iata + ')' : '')]);
+      const list = geo.airports.filter(a => !a.global);
+      for (const x of [p.a, p.b]) if (!list.includes(x)) list.push(x);
+      const aps = list.map(a => [a.id, apLabel(a)]);
+      const where = which => h('div', { class: 'row pickRow' }, select(sel[which], aps, set(v => sel[which] = v)), F.earth && F.earth.loaded ? btn('🔍', () => show('pick', which)) : null);
       const usable = save.owned.includes(save.selected) || save.rented.includes(save.selected);
       const set = fn => v => { fn(v); persist(); rerender(); };
       return [header(t('fly')),
         h('div', { class: 'form' },
-          field(t('from'), select(sel.from, aps, set(v => sel.from = v))), field(t('to'), select(sel.to, aps, set(v => sel.to = v))),
+          field(t('from'), where('from')), field(t('to'), where('to')),
           field(t('airline'), select(save.airline, airlines().map(a => [a.id, a.name]), set(v => save.airline = v))),
           field(t('plane'), select(save.selected, F.aircraft.filter(a => !a.hidden || save.owned.includes(a.id)).map(a => [a.id, a.name + (save.owned.includes(a.id) ? ' ★' : '')]), set(v => save.selected = v))),
           field(t('mode'), select(sel.mode, [['free', t('free')], ['biz', t('biz')]], set(v => sel.mode = v))),
@@ -100,12 +113,37 @@
           p.a.type === 'fiction' || p.b.type === 'fiction' ? h('p', {}, h('span', { class: 'tag fiction' }, t('fiction')), ' ' + (p.a.type === 'fiction' ? p.a : p.b).name[F.lang]) : null,
           p.short ? h('p', { style: 'color:var(--bad)' }, t('short') + ' (' + Math.min(p.a.len, p.b.len) + ' m < ' + p.spec.minRwy + ' m)') : null,
           p.range ? h('p', { style: 'color:var(--bad)' }, t('range')) : null,
+          p.stops && p.stops.length ? h('p', {}, '⛽ ' + t('viaStops') + ': ', h('b', {}, [p.a, ...p.stops, p.b].map(x => x.iata !== '—' ? x.iata : x.id).join(' → '))) : null,
+          p.range && !(p.stops && p.stops.length) ? h('p', { style: 'color:var(--bad)' }, t('noStops')) : null,
+          p.range ? h('p', { class: 'stats' }, t('directWith') + ': ' + (F.planner.direct(F.aircraft, p.a, p.b, p.km).slice(0, 4).map(x => x.name).join(', ') || '—')) : null,
           sel.mode === 'biz' && !usable ? h('div', { class: 'row' }, btn(t('rent') + ' ' + money(p.spec.price * 0.0009), () => rent(p.spec)), btn(t('buy'), () => show('aircraft', { ac: p.spec.id }))) : null),
         h('div', { class: 'row', style: 'margin-top:8px' },
           btn(t('showMap'), () => { openMap(false); map.fit(p.a, p.b); }),
+          F.earth && F.earth.loaded ? btn('🌍 ' + t('globe'), () => { openGlobe(); globe.fit(p.a, p.b); }) : null,
+          p.stops && p.stops.length && !p.short && sel.mode !== 'biz' ? [btn(t('flyLeg') + ': ' + (p.leg.iata !== '—' ? p.leg.iata : p.leg.id), () => flyPlan(p, false), 'gold', p.leg.len < p.spec.minRwy), btn(t('startAir'), () => flyPlan(p, true))] : null,
           sel.mode === 'biz' ? btn(t('board'), () => show('boarding', { from: p.a.id, to: p.b.id, ac: p.spec.id }), 'gold', !p.ok || !usable)
-            : [btn(t('start'), () => launch({ from: p.a, to: p.b, ac: p.spec.id, pax: Math.round(p.spec.seats * 0.6), payload: p.spec.seats * 60, start: save.settings.start, gateN: save.flights }), 'gold', !p.ok),
-              btn(t('startAir'), () => launch({ from: p.a, to: p.b, ac: p.spec.id, airborne: true, pax: 0, payload: 0 }), '', p.range)])];
+            : p.stops && p.stops.length ? null : [btn(t('start'), () => flyPlan(p, false), 'gold', !p.ok), btn(t('startAir'), () => flyPlan(p, true), '', p.range)])];
+    },
+    /* any airport on Earth, found by name, code, city or country */
+    pick(which) {
+      const out = h('div', { class: 'cards' });
+      const choose = a => { save.plan[which] = a.id; if (a.global) F.earth.pinned.push(a); persist(); show('fly'); };
+      const card = (a, note) => h('div', { class: 'card pickCard' }, h('b', {}, apLabel(a)),
+        h('p', { class: 'stats' }, [a.icao, a.city, F.earth.countryName(a.cc || 'TJ', F.lang), a.len + ' m'].filter(x => x && x !== '—').join(' · ') + (note ? ' · ' + note : '')), btn(t('choose'), () => choose(a), 'gold'));
+      const list = (title, items) => { out.textContent = ''; if (title) out.append(h('h3', { style: 'width:100%' }, title)); if (!items.length) out.append(h('p', {}, '—')); else out.append(...items); };
+      const near = (lat, lon, km) => F.earth.airportsNear(lat, lon, km).sort((x, y) => (y.a.size || 0) - (x.a.size || 0) || x.d - y.d).slice(0, 12).map(x => card(x.a, Math.round(x.d / 1000) + ' km'));
+      const input = h('input', { type: 'search', id: 'pickSearch', autocomplete: 'off', placeholder: t('pickHint') });
+      const popular = () => list(t('popular'), ['DYU', 'UTTT', 'UAAA', 'UUDD', 'LTFM', 'OMDB', 'OTHH', 'EGLL', 'LFPG', 'EDDF', 'KJFK', 'KLAX', 'RJTT', 'VHHH', 'WSSS', 'YSSY', 'FACT', 'SBGR', 'BIKF', 'BGGH'].map(id => F.earth.airport(id)).filter(Boolean).map(a => card(a)));
+      input.oninput = () => {
+        const hits = F.earth.search(input.value, F.lang === 'en' ? 'en' : 'ru', 16);
+        if (input.value.trim().length < 2) return popular();
+        list('', hits.map(r => r.kind === 'airport' ? card(r.o) : h('div', { class: 'card pickCard' }, h('b', {}, (r.kind === 'city' ? '🏙 ' : '🗺 ') + (F.lang === 'en' ? r.o.en : r.o.ru)),
+          h('p', { class: 'stats' }, r.kind === 'city' ? F.earth.countryName(r.o.cc, F.lang) : ''),
+          btn('🛬 ' + t('airports'), () => list('🛬 ' + (F.lang === 'en' ? r.o.en : r.o.ru), r.kind === 'city' ? near(r.o.lat, r.o.lon, 150)
+            : F.earth.airports.filter(a => a.cc === r.o.cc).sort((x, y) => (y.size || 0) - (x.size || 0) || y.len - x.len).slice(0, 24).map(a => card(a)))))));
+      };
+      popular();
+      return [header(which === 'from' ? t('from') : t('to')), input, out];
     },
     boarding(o) {
       o = o || lastFlight; lastFlight = o;
@@ -180,7 +218,7 @@
         sc ? h('div', { class: 'card score' }, h('div', { class: 'row' }, h('span', { class: 'grade g' + sc.grade[0] }, sc.grade), h('div', {}, h('b', { class: 'big' }, sc.score + '/100'), h('div', {}, t('score')))),
           sc.parts.map(p => { const i = h('i'); i.style.width = p.score + '%'; return h('div', { class: 'part' }, h('div', { class: 'partH' }, h('span', {}, t(p.key)), h('small', {}, p.detail), h('b', {}, String(p.score))), h('div', { class: 'prog' }, i)); })) : null,
         h('div', { class: 'card' }, h('table', {}, r.rows.map(x => h('tr', {}, h('td', {}, x[0]), h('td', {}, x[1])))))),
-        h('div', { class: 'row', style: 'margin-top:8px' }, btn(t('endFlight'), quit, 'gold'), btn(t('restart'), () => launch(F.flight.cfg)), r.stay ? btn(t('resume'), resume) : null)];
+        h('div', { class: 'row', style: 'margin-top:8px' }, btn(t('endFlight'), quit, 'gold'), r.next ? btn(t('nextLeg') + ' ▸', () => { quit(); show('fly'); }, 'gold') : null, btn(t('restart'), () => launch(F.flight.cfg)), r.stay ? btn(t('resume'), resume) : null)];
     },
     crash(why) {
       const s = F.flight.s;
@@ -241,7 +279,10 @@
     if (r.ok && r.info.eco) { const x = r.info.eco; rows.push([t('satisf'), r.info.sat + '%'], [t('income'), money(x.revenue)], [t('fuelCost'), money(-x.fuel)], [t('salary'), money(-x.salaries)], [t('fees'), money(-x.fees)], [t('profit'), money(x.profit)]); }
     if (m) { rows.push([t('mission'), r.ok && r.info.mission ? '✓ ' + t('done') : '✗']); if (r.ok && r.info.reward != null) rows.push(['+', money(r.info.reward) + ' · ' + r.info.xp + ' XP']); if (r.ok && r.info.cert) rows.push(['🎓 ' + t('cert'), F.L(F.stages.find(x => x.id === r.info.cert).name) + ' · +' + money(r.info.certMoney)]); }
     if (onDest && at.type === 'intl') achieve('intl'); if (save.flights >= 10) achieve('ten');
-    persist(); fl.paused = true; show('result', { rows, score, stay: true });
+    /* a refuelling stop on a long route: the next leg starts here */
+    const next = cfg.leg && onDest && save.plan.to !== at.id;
+    if (next) save.plan.from = at.id;
+    persist(); fl.paused = true; show('result', { rows, score, stay: true, next });
   }
   function crashed(why) { const fl = F.flight; fl.paused = true; if (fl.cfg.biz) { tx({ t: 'crash', ac: fl.spec.id, biz: true }); fl.cfg.biz = false; } show('crash', why); }
 
@@ -266,6 +307,52 @@
   function pause(which) { if (!F.flight.active) return; F.flight.paused = true; show(which); }
   function resume() { show('none'); F.flight.paused = false; F.flight.sync(); }
   function quit() { F.flight.stop(); world.resetObjects(); packsView.flush(); show('home'); }
+
+  /* ---------- globe ---------- */
+  let globe = null, globeFromFlight = false;
+  function routeLines() {
+    if (F.flight.active) return [{ a: F.flight.cfg.from, b: F.flight.cfg.to, done: true }];
+    const p = plan(), chain = [p.a, ...(p.stops || []), p.b];
+    return chain.slice(1).map((b, i) => ({ a: chain[i], b }));
+  }
+  const trafficNow = () => { const out = []; if (F.flight.active) out.push({ lat: F.flight.s.lat, lon: F.flight.s.lon, hdg: F.flight.s.psi / geo.D2R, me: true });
+    for (const p of F.net.players.values()) if (p.lat != null) out.push({ lat: p.lat, lon: p.lon, hdg: p.psi / geo.D2R, name: p.name }); return out; };
+  function openGlobe(fromFlight) {
+    globeFromFlight = !!fromFlight; if (globeFromFlight) F.flight.paused = true;
+    $('globeWrap').classList.remove('hidden'); $('globeHits').textContent = ''; $('globeCard').classList.add('hidden'); $('globeSearch').value = ''; $('globeSearch').placeholder = t('pickHint');
+    if (!globe) {
+      globe = F.createGlobe($('globeCanvas'), { onSelect: globeSelect, routes: routeLines, traffic: trafficNow });
+      $('globeClose').onclick = closeGlobe; $('globeZin').onclick = () => globe.zoom(1.6); $('globeZout').onclick = () => globe.zoom(0.625);
+      $('globeSearch').oninput = () => {
+        const hits = $('globeHits'); hits.textContent = '';
+        for (const r of F.earth.search($('globeSearch').value, F.lang === 'en' ? 'en' : 'ru', 8)) {
+          const name = r.kind === 'airport' ? apLabel(r.o) : F.lang === 'en' ? r.o.en : r.o.ru;
+          hits.append(btn((r.kind === 'airport' ? '🛬 ' : r.kind === 'city' ? '🏙 ' : '🗺 ') + name, () => { hits.textContent = ''; $('globeSearch').blur(); globe.focus(r.o.lat, r.o.lon, r.kind === 'country' ? 3 : 12); globe.select(r.o); globeSelect(r); }));
+        }
+      };
+      window.addEventListener('resize', () => { if (!$('globeWrap').classList.contains('hidden')) globe.draw(); });
+    }
+    const at = globeFromFlight ? F.flight.s : airport(save.plan.from);
+    globe.focus(at.lat, at.lon, globe.view.zoom); globe.draw();
+  }
+  function closeGlobe() { $('globeWrap').classList.add('hidden'); if (globeFromFlight) { F.flight.paused = false; globeFromFlight = false; } else if (screen === 'fly') rerender(); }
+  function globeSelect(hit) {
+    const card = $('globeCard'), o = hit.o, lang = F.lang; card.textContent = ''; card.classList.remove('hidden');
+    const title = hit.kind === 'airport' ? apLabel(o) : hit.kind === 'point' ? '📍' : lang === 'en' ? o.en : o.ru;
+    card.append(h('b', {}, title), h('div', {}, o.lat.toFixed(3) + '°, ' + o.lon.toFixed(3) + '°' + (o.cc ? ' · ' + F.earth.countryName(o.cc, lang) : '')));
+    if (hit.kind === 'city' && o.pop) card.append(h('div', {}, '👥 ' + o.pop.toLocaleString('ru-RU')));
+    if (hit.kind === 'airport') {
+      card.append(h('div', { class: 'stats' }, `${o.iata} / ${o.icao} · ${o.len} m · ${o.noElev ? '—' : o.elev + ' m'} · RWY ×${1 + (o.extra || []).length}`));
+      const f = Object.entries(o.freqs || {}); if (f.length) card.append(h('div', { class: 'stats' }, f.map(([k, v]) => k + ' ' + v).join(' · ')));
+    }
+    const ap = hit.kind === 'airport' ? o : (F.earth.airportsNear(o.lat, o.lon, 120).sort((x, y) => (y.a.size || 0) - (x.a.size || 0) || x.d - y.d)[0] || {}).a;
+    if (!ap) return;
+    if (ap !== o) card.append(h('div', {}, '🛬 ' + apLabel(ap)));
+    const from = globeFromFlight ? F.flight.s : airport(save.plan.from);
+    card.append(h('div', {}, '↔ ' + Math.round(geo.haversine(from.lat, from.lon, ap.lat, ap.lon) / 1000) + ' km'));
+    const take = which => { save.plan[which] = ap.id; if (ap.global) F.earth.pinned.push(ap); persist(); };
+    if (!globeFromFlight) card.append(h('div', { class: 'row' }, btn(t('setDep'), () => { take('from'); globe.draw(); globeSelect(hit); }), btn(t('setArr'), () => { take('to'); $('globeWrap').classList.add('hidden'); if (!$('mapWrap').classList.contains('hidden')) closeMap(); show('fly'); }, 'gold')));
+  }
 
   /* ---------- map ---------- */
   function openMap(fromFlight) {
@@ -418,7 +505,8 @@
     }, 60);
   }
   function bindMap() {
-    $('mapClose').onclick = closeMap; $('mapZin').onclick = () => map.zoom(1.5); $('mapZout').onclick = () => map.zoom(0.67);
+    $('mapClose').onclick = closeMap;
+    $('mapGlobe').onclick = () => { const flying = mapFlight; if (flying) { $('mapWrap').classList.add('hidden'); mapFlight = false; } openGlobe(flying); }; $('mapZin').onclick = () => map.zoom(1.5); $('mapZout').onclick = () => map.zoom(0.67);
     $('mapTj').onclick = () => map.focus(38.7, 71, Math.min($('mapCanvas').clientWidth / 9.5, $('mapCanvas').clientHeight / 6));
     $('mapLz').onclick = () => { if (mapFlight) return; map.addMode = !map.addMode; toast(map.addMode ? t('addLZ') + ': ' + t('lzMode') : '✕'); };
     $('mapSearch').oninput = () => {
@@ -428,6 +516,6 @@
     window.addEventListener('resize', () => { if (!$('mapWrap').classList.contains('hidden')) map.draw(); });
   }
 
-  F.app = { openMap, pause, refuel, addFuel, persist, achieve, landed, crashed, show, getSave: () => save, launch };
+  F.app = { openMap, openGlobe, pause, refuel, addFuel, persist, achieve, landed, crashed, show, getSave: () => save, launch };
   boot();
 })();

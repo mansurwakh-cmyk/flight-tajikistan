@@ -98,9 +98,15 @@
 <div id="screen"></div>
 <div id="mapWrap" class="hidden">
   <canvas id="mapCanvas"></canvas>
-  <div id="mapTop"><button id="mapClose">✕</button><input id="mapSearch" type="search" autocomplete="off"><button id="mapZin">＋</button><button id="mapZout">－</button><button id="mapTj">🇹🇯</button><button id="mapLz"></button></div>
+  <div id="mapTop"><button id="mapClose">✕</button><input id="mapSearch" type="search" autocomplete="off"><button id="mapZin">＋</button><button id="mapZout">－</button><button id="mapGlobe">🌍</button><button id="mapTj">🇹🇯</button><button id="mapLz"></button></div>
   <div id="mapHits"></div>
   <div id="mapCard" class="hidden"></div>
+</div>
+<div id="globeWrap" class="hidden">
+  <canvas id="globeCanvas"></canvas>
+  <div id="globeTop"><button id="globeClose">✕</button><input id="globeSearch" type="search" autocomplete="off"><button id="globeZin">＋</button><button id="globeZout">－</button></div>
+  <div id="globeHits"></div>
+  <div id="globeCard" class="hidden"></div>
 </div>
 <div id="toast"></div>
 <div id="loading">
@@ -121,6 +127,7 @@ window.addEventListener('unhandledrejection', function (e) { var r = e.reason ||
 <script src="js/util-tri.js"></script>
 <script src="js/worlddata.js"></script>
 <script src="js/global.js"></script>
+<script src="js/planner.js"></script>
 <script src="js/aircraft-data.js"></script>
 <script src="js/airlines.js"></script>
 <script src="js/data.js"></script>
@@ -138,6 +145,7 @@ window.addEventListener('unhandledrejection', function (e) { var r = e.reason ||
 <script src="js/citybuild.js"></script>
 <script src="js/world.js"></script>
 <script src="js/map.js"></script>
+<script src="js/globe.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/net.js"></script>
 <script src="js/controls.js"></script>

@@ -39,6 +39,10 @@
     a('b744',B,'Boeing 747-400',70.7,64.4,6.5,525,178800,396900,1128000,163000,1.6e-5,416,266,2800,13400,3.8,12,wide({ fbw:false, winglet:'canted', eng:0.4, engines:4, hump:true, abreast:10, kp:2.0, kq:1.7, kr:1.7, rud:0.13, spool:0.2, startTime:24 })),
     a('a388',A,'Airbus A380-800',72.7,79.8,7.14,845,277000,575000,1280000,253000,1.55e-5,525,400,2800,15000,3.5,11,wide({ nose:'airbus', winglet:'fence', engines:4, eng:0.42, doubleDeck:true, abreast:10, kp:1.8, kq:1.6, kr:1.6, rud:0.12, spool:0.19, startTime:24 }))
   ];
+  /* fuel flow correction so that each type really reaches its catalogue range in this flight model (measured in cruise) */
+  const BURN = { dhc6: 0.62, atr72: 1.55, q400: 1.09, e190: 0.72, e195: 0.77, b737: 0.68, b738: 0.63, b739: 0.7, b38m: 0.56, a319: 0.54, a320: 0.54, a20n: 0.58, a321: 0.57,
+    a333: 0.45, a359: 0.47, b789: 0.55, b78x: 0.62, b77w: 0.47, b744: 0.47, a388: 0.58 };
+  for (const x of F.aircraft) x.burn = BURN[x.id] || 1;
   F.getAircraft = id => F.aircraft.find(x => x.id === id) || F.aircraft.find(x => x.id === 'dhc6');
   if (typeof module !== 'undefined') module.exports = F;
 })(typeof window !== 'undefined' ? window : globalThis);
