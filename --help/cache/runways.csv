@@ -1,0 +1,6 @@
+airport_ident,length_ft,width_ft,surface,lighted,closed,le_ident,le_latitude_deg,le_longitude_deg,le_heading_degT,he_latitude_deg,he_longitude_deg
+UTDD,10171,148,ASP,1,0,09,38.5422,68.807,87,38.5446,68.8428
+EGLL,12799,164,ASP,1,0,09L,51.4775,-0.4933,90,51.4777,-0.4361
+EGLL,12008,164,ASP,1,0,09R,,,,,
+EGLL,9000,164,ASP,1,1,05,,,,,
+STRP,2000,60,GRS,0,0,18,,,,,

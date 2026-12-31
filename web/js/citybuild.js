@@ -80,7 +80,7 @@
         root, lat: city.lat, lon: city.lon, cos, count: 0, shown: 0,
         refresh(lat, lon, agl) {
           if (!data) return;
-          const px = (lon - city.lon) * geo.MLON * cos, pz = (lat - city.lat) * geo.MLAT, q = world.quality;
+          const px = geo.wrap180(lon - city.lon) * geo.MLON * cos, pz = (lat - city.lat) * geo.MLAT, q = world.quality;
           const reach = REACH[q] * (1 + Math.min(1, Math.max(0, agl) / 900));
           if (last && Math.hypot(px - last.px, pz - last.pz) < reach * 0.18 && Math.abs(reach - last.reach) < reach * 0.2 && q === last.q) return;
           last = { px, pz, reach, q };

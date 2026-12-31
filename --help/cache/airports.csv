@@ -1,0 +1,5 @@
+ident,type,name,latitude_deg,longitude_deg,elevation_ft,iso_country,municipality,scheduled_service,icao_code,gps_code,iata_code
+UTDD,large_airport,Dushanbe International,38.5433,68.825,2575,TJ,Dushanbe,yes,UTDD,UTDD,DYU
+EGLL,large_airport,London Heathrow,51.4706,-0.4619,83,GB,London,yes,EGLL,EGLL,LHR
+NORW,medium_airport,No runway data,40.0,66.0,100,UZ,X,yes,NORW,NORW,
+STRP,small_airport,Private strip,40.0,67.0,100,UZ,Y,no,,,

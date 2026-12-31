@@ -433,6 +433,7 @@
   function removeAirport(id) { const i = airports.findIndex(a => a.id === id); if (i >= 0) { airports.splice(i, 1); pads = allRunways(); } }
 
   function height(lat, lon) {
+    lon = wrap180(lon);
     let h = rawHeight(lat, lon);
     for (const l of lakes) {
       const b = l.box; if (lat < b[0] || lat > b[1] || lon < b[2] || lon > b[3]) continue;

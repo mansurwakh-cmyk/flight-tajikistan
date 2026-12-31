@@ -34,7 +34,7 @@
   const level = () => 1 + Math.floor(Math.sqrt(save.xp / 150));
   const airlines = () => ui.airlinesList();
   const curAirline = () => ui.airlineById(save.airline);
-  const airport = id => geo.airports.find(a => a.id === id) || geo.airports[0];
+  const airport = id => geo.airports.find(a => a.id === id) || (F.earth && F.earth.airport(id)) || geo.airports[0];
   let toastT = 0;
   function toast(text) { const el = $('toast'); el.textContent = text; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600); }
 
@@ -50,7 +50,7 @@
   const btn = (label, fn, cls, disabled) => h('button', { class: cls || '', disabled: !!disabled, on: () => { F.audio.init(); F.audio.click(); fn(); } }, label);
   const select = (value, options, fn) => { const s = h('select', { change: () => fn(s.value) }, options.map(o => h('option', { value: o[0] }, o[1]))); s.value = value; return s; };
   const field = (label, control) => h('div', {}, h('label', {}, label), control);
-  const WEATHERS = ['clear', 'cloudy', 'rain', 'snow', 'fog', 'storm', 'auto'];
+  const WEATHERS = ['clear', 'cloudy', 'rain', 'snow', 'fog', 'storm', 'crosswind', 'turbulence', 'auto'];
   const startOptions = () => [['runway', t('atRunway')], ['gate', t('atGate')]];
   const header = (title, right) => h('header', {}, h('div', { class: 'row' }, btn('‹ ' + t('back'), () => show('home')), h('h2', {}, title)), right || h('div', { class: 'stats' }, t('money') + ': ', h('b', {}, money(save.money))));
 
@@ -245,11 +245,18 @@
   function crashed(why) { const fl = F.flight; fl.paused = true; if (fl.cfg.biz) { tx({ t: 'crash', ac: fl.spec.id, biz: true }); fl.cfg.biz = false; } show('crash', why); }
 
   /* ---------- flight lifecycle ---------- */
-  function launch(cfg) {
+  let launching = false;
+  async function launch(cfg) {
+    if (launching) return;
     F.audio.init(); ui.closeShowroom();
     packsView.flush();
     cfg = Object.assign({}, cfg); const al = cfg.mission && cfg.mission.al; // a mission flown for a named airline uses its paint
     cfg.airline = ui.liveryFor(cfg.ac, al || save.airline, al ? { airline: al } : null);
+    if (F.earth && F.earth.loaded) {
+      launching = true;
+      try { cfg.routeTop = await F.earth.prepare(cfg.from, cfg.to); } catch (e) { console.warn('World data: ' + e.message); } finally { launching = false; }
+      terrain.invalidate();
+    }
     world.setEnvironment(save.settings.weather, save.settings.hour);
     show('none'); F.flight.start(cfg, save.settings); F.net.spawn(); // a new flight may start anywhere
     const el = document.documentElement; try { if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {}); if (screenOri()) screenOri().lock('landscape').catch(() => {}); } catch (e) { /* not supported on iPhone */ }
@@ -359,6 +366,7 @@
         geo.build();
         await stage(20);
         dem = await F.worlddata.load(); // surveyed terrain, roads, rivers, towns and city buildings shipped with the app
+        try { if (F.earth) await F.earth.load(); } catch (e) { console.warn('World data: ' + e.message); } // the rest of the planet
         save.lz.forEach((r, i) => registerLZ(r, i + 1));
         await stage(35);
         world = F.createWorld($('view'), save.settings);

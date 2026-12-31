@@ -95,13 +95,72 @@
     return [c[0] * sh, c[1] * sh, c[2] * sh];
   }
 
+  /* ---------- the rest of the world (outside the surveyed area of Tajikistan) ---------- */
+  const HOME = { lat0: 36.6, lat1: 41.1, lon0: 67.4, lon1: 75.1 };
+  const isHome = (lat, lon) => lat > HOME.lat0 && lat < HOME.lat1 && lon > HOME.lon0 && lon < HOME.lon1;
+  const inHome = b => b.lat0 >= HOME.lat0 && b.lat1 <= HOME.lat1 && b.lon0 >= HOME.lon0 && b.lon1 <= HOME.lon1;
+  function worldColor(h, slope, lat, lon, mpp, season) {
+    const lw = geo.wrap180(lon), wx = lw * geo.MLON * Math.max(0.2, Math.cos(lat * D)), wy = lat * geo.MLAT;
+    const n1 = geo.noise(wx / 2100, wy / 2100), n2 = geo.noise(wx / 300, wy / 300), n3 = mpp < 40 ? geo.noise(wx / 52, wy / 52) : 0.5;
+    let c = F.earth.color(lat, lw) || [112, 116, 90];
+    c = [Math.min(255, c[0] * 1.08 + 8), Math.min(255, c[1] * 1.08 + 8), Math.min(255, c[2] * 1.08 + 8)]; // the satellite picture is dark at ground level
+    const green = c[1] > c[0] * 1.02 && c[1] > c[2] * 1.05, dry = c[0] > 140 && c[0] > c[1] * 1.08;
+    if (green && slope < 0.07 && h < 900 && Math.abs(lat) < 62 && geo.noise(wx / 9000 + 5, wy / 9000) > 0.45) {
+      if (mpp < 90) {
+        const row = Math.floor(wy / 280), cx = Math.floor((wx + geo.hash(row, 7) * 400) / 450), r = geo.hash(cx, row);
+        c = mix(c, [[96, 132, 60], [134, 150, 70], [178, 158, 90], [142, 116, 82], [66, 104, 48]][(r * 5) | 0], 0.6);
+      } else c = mix(c, [120, 134, 76], 0.3);
+    } else if (green && n1 > 0.52 && slope < 0.8) c = mix(c, [44, 70, 36], Math.min(1, (n1 - 0.52) * 5) * (n2 > 0.4 ? 0.8 : 0.35)); // woods
+    if (dry && mpp < 200) c = mix(c, [c[0] * 0.86, c[1] * 0.84, c[2] * 0.82], Math.min(1, Math.abs(n1 - 0.5) * 3)); // dune and rock bands
+    if (slope > 0.5) c = mix(c, [112, 103, 94], Math.min(1, (slope - 0.5) * 2));
+    /* snow line: high in the tropics, at sea level near the poles; lower in the hemisphere's winter */
+    const winter = season === 'winter', south = lat < 0;
+    const line = 5100 - Math.max(0, Math.abs(lat) - 25) * 95 - (winter !== south && Math.abs(lat) > 35 ? 1600 : 0) + (n2 - 0.5) * 500 + (n1 - 0.5) * 400;
+    if (h > line && h > 1) c = mix(c, [238, 243, 250], Math.min(1, (h - line) / 350) * (slope > 1.1 ? 0.45 : 1));
+    const sh = 0.91 + n2 * 0.13 + (n3 - 0.5) * 0.15;
+    return [c[0] * sh, c[1] * sh, c[2] * sh];
+  }
+
+  /* coast, lakes, rivers, glaciers and built-up land of the world data */
+  function paintWorld(ctx, b, v) {
+    const { X, Y, k, kx, mppT, season } = v, pad = 0.02;
+    const vec = F.earth.vectors(b.lat0 - pad, b.lat1 + pad, b.lon0 - pad, b.lon1 + pad);
+    const trace = f => { const p = f.pts; for (let i = 0; i < p.length; i++) i ? ctx.lineTo(X(p[i][1]), Y(p[i][0])) : ctx.moveTo(X(p[i][1]), Y(p[i][0])); ctx.closePath(); };
+    const water = season === 'winter' && b.lat0 > 0 ? '#2f5a74' : '#1d5f7d';
+    const area = (list, holes, fill) => { if (!list.length) return; ctx.beginPath(); list.forEach(trace); holes.forEach(trace); ctx.fillStyle = fill; ctx.fill('evenodd'); };
+    area(vec.ice, vec.ice_hole, 'rgba(236,242,250,0.92)');
+    if (vec.urban.length) {
+      area(vec.urban, vec.urban_hole, 'rgba(152,142,132,0.72)');
+      if (mppT < 14) {
+        ctx.save(); ctx.beginPath(); vec.urban.forEach(trace); ctx.clip();
+        const step = 62 * k, oy = ((Y(Math.floor(b.lat0 * 400) / 400)) % step), ox = ((X(Math.floor(b.lon0 * 400) / 400)) % step);
+        for (let y = oy - step; y < ctx.canvas.height && step > 2; y += step) for (let x = ox - step; x < ctx.canvas.width; x += step) {
+          const q = geo.hash((x * 7 + b.lat0 * 1e4) | 0, (y * 3 + b.lon0 * 1e4) | 0);
+          ctx.fillStyle = q < 0.18 ? '#61804c' : q < 0.45 ? '#9b8f82' : q < 0.6 ? '#a86450' : q < 0.85 ? '#c2b9aa' : '#85878c';
+          ctx.fillRect(x + step * 0.12, y + step * 0.12, step * 0.72, step * 0.72);
+        }
+        ctx.restore();
+      }
+    }
+    for (const r of vec.river) { ctx.strokeStyle = water; ctx.lineWidth = Math.max(0.8, 160 * k); ctx.beginPath(); r.pts.forEach((p, i) => i ? ctx.lineTo(X(p[1]), Y(p[0])) : ctx.moveTo(X(p[1]), Y(p[0]))); ctx.stroke(); }
+    area(vec.lake, vec.lake_hole, water);
+    if (!vec.missing) { // everything that is not land is sea
+      const W = ctx.canvas.width, H = ctx.canvas.height;
+      ctx.beginPath(); ctx.moveTo(-4, -4); ctx.lineTo(W + 4, -4); ctx.lineTo(W + 4, H + 4); ctx.lineTo(-4, H + 4); ctx.closePath();
+      vec.land.forEach(trace); vec.land_hole.forEach(trace); ctx.fillStyle = water; ctx.fill('evenodd');
+    }
+  }
+
   function create(scene, opts) {
     prepVectors();
+    let version = 0, dirty = false;
     const tiles = new Map();
     let shown = [], pending = null, queue = [], stamp = 0, shadowTex = null;
     const api = { quality: opts.quality || 'medium', season: opts.season || 'summer', tiles, ready: false };
 
-    const tileBox = (l, i, j) => { const s = S0 / (1 << l); return { s, lat0: j * s, lon0: i * s * RATIO, lat1: (j + 1) * s, lon1: (i + 1) * s * RATIO }; };
+    /* tiles get wider (in degrees) towards the poles so that they stay roughly square on the ground */
+    const lonFactor = lat => 2 ** Math.max(0, Math.round(Math.log2(C0 / Math.max(0.05, Math.cos(lat * D)))));
+    const tileBox = (l, i, j, f) => { const s = S0 / (1 << l), sx = s * RATIO * (f || 1); return { s, sx, lat0: j * s, lon0: i * sx, lat1: (j + 1) * s, lon1: (i + 1) * sx }; };
 
     /* The surveyed map is thousands of paths per tile. On a GPU canvas that work queues up behind the 3D frames and stalls them
        (measured: loading went from 7 s to over 5 minutes), so ground textures are painted in ordinary memory and uploaded once. */
@@ -118,7 +177,8 @@
           const h00 = H[k], h10 = H[k + 1], h01 = H[k + N + 1], h11 = H[k + N + 2];
           const h = (h00 * (1 - tx) + h10 * tx) * (1 - ty) + (h01 * (1 - tx) + h11 * tx) * ty;
           const sx = ((h10 - h00) * (1 - ty) + (h11 - h01) * ty) / cw, sz = ((h01 - h00) * (1 - tx) + (h11 - h10) * tx) / ch;
-          const c = groundColor(h, Math.hypot(sx, sz), lat, b.lon0 + (fx / N) * (b.lon1 - b.lon0), mpp, season);
+          const lon = b.lon0 + (fx / N) * (b.lon1 - b.lon0), slope = Math.hypot(sx, sz);
+          const c = !F.earth || !F.earth.loaded || isHome(lat, lon) ? groundColor(h, slope, lat, lon, mpp, season) : worldColor(h, slope, lat, lon, mpp, season);
           const o = (py * res + px) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
         }
       }
@@ -131,6 +191,7 @@
       const hit = bx => !(bx[1] < b.lat0 - pad || bx[0] > b.lat1 + pad || bx[3] < b.lon0 - pad || bx[2] > b.lon1 + pad);
       const line = (pts, width, color) => { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(X(p[1]), Y(p[0])) : ctx.moveTo(X(p[1]), Y(p[0]))); ctx.stroke(); };
       ctx.lineCap = ctx.lineJoin = 'round';
+      if (F.earth && F.earth.loaded && !inHome(b)) paintWorld(ctx, b, { X, Y, k, kx, mppT, season });
       if (vectors.real) return paintSurveyed(ctx, b, { X, Y, k, kx, mppT, hit, line, season, pad });
       for (const r of vectors.rivers) if (hit(r.box)) {
         const w = r.w * k; if (w < 0.25 && r.w < 60) continue;
@@ -202,7 +263,8 @@
     }
     function paintAirports(ctx, v) {
       const { X, Y, k, kx, hit } = v;
-      for (const a of geo.airports) if (hit([a.lat - 0.04, a.lat + 0.04, a.lon - 0.05, a.lon + 0.05])) {
+      const all = geo.airports.flatMap(a => [a, ...(a.extra || [])]);
+      for (const a of all) if (hit([a.lat - 0.04, a.lat + 0.04, a.lon - 0.07, a.lon + 0.07])) {
         ctx.save(); ctx.translate(X(a.lon), Y(a.lat)); ctx.scale(kx, k); ctx.rotate(a.hdg * D);
         ctx.fillStyle = a.type === 'fiction' ? '#8d8362' : '#86836c'; ctx.fillRect(-170, -a.len / 2 - 120, 520, a.len + 240);
         ctx.fillStyle = a.type === 'fiction' ? '#5d594e' : '#3a3c40'; ctx.fillRect(-a.width / 2, -a.len / 2, a.width, a.len);
@@ -211,12 +273,12 @@
       }
     }
 
-    function buildTile(key, l, i, j) {
-      const b = tileBox(l, i, j), cLat = (b.lat0 + b.lat1) / 2, cLon = (b.lon0 + b.lon1) / 2, cosC = Math.cos(cLat * D);
+    function buildTile(key, l, i, j, f) {
+      const b = tileBox(l, i, j, f), cLat = (b.lat0 + b.lat1) / 2, cLon = (b.lon0 + b.lon1) / 2, cosC = Math.cos(cLat * D);
       const M = N + 1, H = new Float32Array(M * M);
       let hMin = 1e9;
-      for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) { const h = geo.height(b.lat0 + b.s * y / N, b.lon0 + b.s * RATIO * x / N); H[y * M + x] = h; if (h < hMin) hMin = h; }
-      const cw = b.s * RATIO * geo.MLON * cosC / N, ch = b.s * geo.MLAT / N;
+      for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) { const h = geo.height(b.lat0 + b.s * y / N, b.lon0 + b.sx * x / N); H[y * M + x] = h; if (h < hMin) hMin = h; }
+      const cw = b.sx * geo.MLON * cosC / N, ch = b.s * geo.MLAT / N;
       const pos = [], nrm = [], uv = [], ind = [], uv2 = [];
       /* second UV set: one repeat per 60 km of ground, for the drifting cloud shadows (kept small for precision) */
       const uw = geo.MLON * C0 / 60000, vw = geo.MLAT / 60000, ub = Math.floor(b.lon0 * uw), vb = Math.floor(b.lat0 * vw);
@@ -226,7 +288,7 @@
         const dz = (H[Math.min(N, y + 1) * M + x] - H[Math.max(0, y - 1) * M + x]) / (ch * (y > 0 && y < N ? 2 : 1));
         const nl = Math.hypot(dx, 1, dz); nrm.push(-dx / nl, 1 / nl, -dz / nl);
         uv.push(x / N, y / N);
-        uv2.push((b.lon0 + b.s * RATIO * x / N) * uw - ub, (b.lat0 + b.s * y / N) * vw - vb);
+        uv2.push((b.lon0 + b.sx * x / N) * uw - ub, (b.lat0 + b.s * y / N) * vw - vb);
       }
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const a = y * M + x; ind.push(a, a + 1, a + M, a + 1, a + M + 1, a + M); }
       // skirts hide cracks between detail levels
@@ -254,13 +316,13 @@
     function wanted(lat, lon, alt) {
       const q = Q[api.quality], out = [], cos = Math.cos(lat * D);
       const agl = Math.max(0, alt - geo.height(lat, lon));
-      const ri = Math.floor(lon / (S0 * RATIO)), rj = Math.floor(lat / S0);
+      const f = lonFactor(lat), ri = Math.floor(lon / (S0 * RATIO * f)), rj = Math.floor(lat / S0);
       const rec = (l, i, j) => {
-        const b = tileBox(l, i, j);
+        const b = tileBox(l, i, j, f);
         const dx = Math.max(b.lon0 - lon, 0, lon - b.lon1) * geo.MLON * cos, dz = Math.max(b.lat0 - lat, 0, lat - b.lat1) * geo.MLAT;
         const dist = Math.hypot(dx, dz, agl);
         if (l < MAXL && dist < b.s * geo.MLAT * q.k) for (let c = 0; c < 4; c++) rec(l + 1, i * 2 + (c & 1), j * 2 + (c >> 1));
-        else out.push({ key: api.quality[0] + api.season[0] + l + '/' + i + '/' + j, l, i, j, dist });
+        else out.push({ key: api.quality[0] + api.season[0] + version + '.' + f + '.' + l + '/' + i + '/' + j, l, i, j, f, dist });
       };
       for (let y = -q.roots; y <= q.roots; y++) for (let x = -q.roots; x <= q.roots; x++) rec(0, ri + x, rj + y);
       return out;
@@ -270,12 +332,13 @@
     api.update = function (lat, lon, alt, budget) {
       stamp++;
       if (!pending) {
+        if (dirty) { version++; dirty = false; }
         pending = wanted(lat, lon, alt);
         queue = pending.filter(t => !tiles.has(t.key)).sort((a, b) => b.dist - a.dist);
         api.total = queue.length;
       }
       const t0 = performance.now();
-      while (queue.length) { const t = queue.pop(); if (!tiles.has(t.key)) buildTile(t.key, t.l, t.i, t.j); if (performance.now() - t0 > budget) break; }
+      while (queue.length) { const t = queue.pop(); if (!tiles.has(t.key)) buildTile(t.key, t.l, t.i, t.j, t.f); if (performance.now() - t0 > budget) break; }
       if (!queue.length) {
         const next = new Set(pending.map(t => t.key));
         for (const k of shown) if (!next.has(k)) { const t = tiles.get(k); if (t) t.mesh.setEnabled(false); }
@@ -288,12 +351,14 @@
       }
       api.progress = api.total ? 1 - queue.length / api.total : 1;
       const cos = Math.cos(lat * D);
-      for (const k of shown) { const t = tiles.get(k); if (!t) continue; t.mesh.position.x = (t.cLon - lon) * geo.MLON * cos; t.mesh.position.z = (t.cLat - lat) * geo.MLAT; t.mesh.scaling.x = cos / t.cosC; }
+      for (const k of shown) { const t = tiles.get(k); if (!t) continue; t.mesh.position.x = geo.wrap180(t.cLon - lon) * geo.MLON * cos; t.mesh.position.z = (t.cLat - lat) * geo.MLAT; t.mesh.scaling.x = cos / t.cosC; }
     };
     /* build everything around a new position at once (used when a flight starts) */
     api.prime = function (lat, lon, alt) { pending = null; api.update(lat, lon, alt, 15000); };
     api.clear = function () { for (const [, t] of tiles) { t.mesh.dispose(); t.mat.dispose(); t.tex.dispose(); } tiles.clear(); shown = []; pending = null; queue = []; api.ready = false; };
     api.paintPreview = paint;
+    /* new ground data arrived (world blocks, sharper tiles): repaint, keeping the old picture until the new one is ready */
+    api.invalidate = function () { dirty = true; };
     api.setShadow = function (tex) {
       if (tex === shadowTex) return;
       shadowTex = tex;

@@ -331,6 +331,26 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await ev(async () => { await FST.online.feedback('санҷиши фикр'); });
   ok(true, 'feedback is accepted');
 
+  /* ---------- the whole-world data (made-up block built by the real builder) ---------- */
+  {
+    const work = fs.mkdtempSync(path.join(require('os').tmpdir(), 'fstw-'));
+    const built = require('child_process').spawnSync('python3', [path.join(__dirname, 'world_fixture.py'), work], { encoding: 'utf8' });
+    ok(built.status === 0, 'world fixture builds' + (built.status ? ': ' + built.stderr.slice(-300) : ''));
+    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true });
+    const w = await ctx.newPage(); w.on('pageerror', e => errors.push(e.message));
+    await w.route('**/cdn.jsdelivr.net/**', r => r.fulfill({ path: path.join(__dirname, 'babylon-stub.js'), contentType: 'text/javascript' }));
+    await w.route('**/s3.amazonaws.com/**', r => r.abort());
+    await w.route('**/data/global/**', r => r.fulfill({ path: path.join(work, 'out', r.request().url().split('/data/global/')[1]) }));
+    await w.goto(URL_); await w.waitForSelector('.menu', { timeout: 60000 });
+    ok(await w.evaluate(() => FST.earth.loaded && FST.earth.airports.length > 2), 'world data loads with the game');
+    await w.evaluate(() => FST.app.launch({ from: FST.geo.airports.find(a => a.id === 'DYU'), to: FST.earth.airport('EGLL'), ac: 'a320', airborne: true, pax: 0, payload: 0 })); await sleep(2500);
+    ok(await w.evaluate(() => FST.flight.active && FST.flight.s.alt > 1000 && FST.geo.airports.some(a => a.global)), 'flight towards an airport of the world database');
+    await w.evaluate(() => { const s = FST.flight.s; s.lat = 37.5; s.lon = 63.2; s.alt = 4000; }); await sleep(2500);
+    ok(await w.evaluate(() => { const s = FST.flight.s; return !s.crashed && FST.geo.height(37.5, 63.2) >= 0; }), 'flying outside Tajikistan');
+    await w.screenshot({ path: path.join(shots, '30-world.png') });
+    await ctx.close();
+  }
+
   srv.kill(); await sleep(800);
   ok(await p2.evaluate(() => FST.net.status === 'offline'), 'server stopped → OFFLINE shown'); jwks.close();
 

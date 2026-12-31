@@ -52,7 +52,7 @@
     else Object.assign(o, geo.offset(a.lat, a.lon, (end.hdg + 180) % 360, a.len / 2 - 50));
     const s = P.create(spec, o);
     const dist = geo.haversine(a.lat, a.lon, b.lat, b.lon);
-    let top = 0; for (let i = 0; i <= 40; i++) top = Math.max(top, geo.height(a.lat + (b.lat - a.lat) * i / 40, a.lon + (b.lon - a.lon) * i / 40));
+    let top = cfg.routeTop || 0; if (cfg.routeTop == null) for (let i = 0; i <= 40; i++) { const q = geo.along(a.lat, a.lon, b.lat, b.lon, i / 40); top = Math.max(top, geo.height(q.lat, q.lon)); }
     const cruise = Math.min(spec.ceil, Math.round(Math.max(top + 900, Math.max(a.elev, b.elev) + Math.min(10500, dist * 0.03)) / 100) * 100);
     Object.assign(s.ap, { dest: b, alt: cruise, hdg: Math.round(geo.bearing(a.lat, a.lon, b.lat, b.lon)), spd: spec.prop ? 72 : Math.min(150, spec.cruise), lat: 'HDG', appr: null });
     if (cfg.airborne) s.ap.thrI = 0.6;
@@ -199,7 +199,7 @@
     else if (cmd === 'svc') service(arg);
     else if (cmd === 'refuel') refuel();
     else if (cmd === 'pushback') pushback();
-    else if (cmd === 'rate') fl.rate = fl.rate >= 16 ? 1 : fl.rate * 2;
+    else if (cmd === 'rate') fl.rate = fl.rate >= (fl.s.ap.on && fl.s.agl > 3000 ? 64 : 16) ? 1 : fl.rate * 2; // long flights: up to 64× high up on the autopilot
     else if (cmd === 'skip') skipCruise();
     UI.sync(s, statusNow()); UI.refreshPops(); groundPanel();
   };
@@ -246,8 +246,11 @@
     atcLine(F.L(F.atcText.push).replace('{cs}', callsign()).replace('{rw}', rwNum(end.hdg))); say(F.t('pushbackGo'), 5000); F.audio.radio();
   }
 
-  function skipCruise() {
-    const s = fl.s, b = fl.cfg.to;
+  async function skipCruise() {
+    const b = fl.cfg.to, flying = fl.s;
+    if (F.earth && F.earth.loaded) await F.earth.ensure(b.lat, b.lon, 150);
+    if (!fl.active || fl.s !== flying) return;
+    const s = fl.s;
     const end = geo.bestRunway(b, world.env.windDir, world.weatherInfo().wind), back = (end.hdg + 180) % 360;
     const d = fl.spec.prop ? 12000 : 25000, p = geo.offset(b.lat, b.lon, back, b.len / 2 + d);
     const rest = geo.haversine(s.lat, s.lon, p.lat, p.lon);
@@ -257,6 +260,7 @@
     s.lat = p.lat; s.lon = p.lon; s.alt = b.elev + d * 0.0524; s.psi = end.hdg * D; s.phi = s.theta = 0;
     const v = fl.spec.prop ? 70 : 110; s.vel = [Math.sin(s.psi) * v, 0, Math.cos(s.psi) * v];
     s.flaps = 1; s.flapPos = 5; Object.assign(s.ap, { dest: b, appr: end, lat: 'APPR', on: true, thrI: 0.4 });
+    if (F.earth) F.earth.activate(s.lat, s.lon);
     terrain.prime(s.lat, s.lon, s.alt);
     say('NAV → APPR · ' + apName(b) + ' RWY ' + rwNum(end.hdg));
   }
@@ -420,6 +424,7 @@
     return null;
   }
 
+  let worldTick = 0;
   /* ---------- per frame ---------- */
   fl.frame = function (dt) {
     time += dt;
@@ -438,6 +443,11 @@
       F.net.sendState(s, fl.spec.id);
     }
     fl.phase = O.phaseOf(s);
+    if (F.earth && F.earth.loaded && (worldTick -= dt) <= 0) { // ground and airports ahead
+      worldTick = 2;
+      F.earth.ensure(s.lat, s.lon, 350).then(fresh => { if (fresh) terrain.invalidate(); });
+      F.earth.activate(s.lat, s.lon);
+    }
     terrain.setShadow(world.cloudShadow);
     terrain.update(s.lat, s.lon, s.alt, 7);
     world.update(s.lat, s.lon, s.alt, s.agl, dt, time, wind);

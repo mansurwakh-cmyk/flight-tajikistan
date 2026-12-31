@@ -1,0 +1,1 @@
+{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"ISO_A2": "TJ", "NAME_EN": "Tajikistan", "NAME_RU": "\u0422\u0430\u0434\u0436\u0438\u043a\u0438\u0441\u0442\u0430\u043d", "CONTINENT": "Asia", "LABEL_X": 71, "LABEL_Y": 39}, "geometry": {"type": "Polygon", "coordinates": [[[67, 37], [75, 37], [75, 41], [67, 41], [67, 37]]]}}]}

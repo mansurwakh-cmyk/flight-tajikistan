@@ -146,6 +146,22 @@
     return out;
   };
 
+  /* before a flight: the ground at both ends, and the highest point along the great circle between them */
+  E.prepare = async function (a, b) {
+    if (!E.loaded) return null;
+    const d = geo.haversine(a.lat, a.lon, b.lat, b.lon), n = Math.max(1, Math.min(400, Math.round(d / 25000)));
+    let top = 0;
+    for (let i = 0; i <= n; i++) {
+      const p = geo.along(a.lat, a.lon, b.lat, b.lon, i / n);
+      await loadBlock(blockKey(p.lat, p.lon));
+      top = Math.max(top, geo.height(p.lat, p.lon));
+    }
+    await E.ensure(b.lat, b.lon, 150); await E.ensure(a.lat, a.lon, 350); // the departure last: it must stay in memory
+    E.pinned = [a, b];
+    E.activate(a.lat, a.lon);
+    return top;
+  };
+
   /* ---------- airports ---------- */
   const apGrid = new Map(), cityGrid = new Map(), byId = new Map(), byIcao = new Map();
   function cellAdd(map, o) { const k = key(Math.floor(o.lat), Math.floor(wrap(o.lon))); let l = map.get(k); if (!l) map.set(k, l = []); l.push(o); }

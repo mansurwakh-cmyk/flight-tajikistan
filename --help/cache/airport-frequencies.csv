@@ -1,0 +1,5 @@
+airport_ident,type,frequency_mhz
+UTDD,TWR,118.1
+EGLL,ATIS,128.075
+EGLL,TWR,118.5
+EGLL,UNIC,250.0

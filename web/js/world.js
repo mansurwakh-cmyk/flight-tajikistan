@@ -85,11 +85,18 @@
     /* ---------- weather / time ---------- */
     const WX = { clear: { vis: 110000, cloud: 8, dim: 1, wind: 3, turb: 0.05, gust: 0.5, shear: 0 }, cloudy: { vis: 70000, cloud: 60, dim: 0.8, wind: 7, turb: 0.2, gust: 2, shear: 0 },
       rain: { vis: 18000, cloud: 90, dim: 0.55, wind: 9, turb: 0.35, gust: 3, shear: 0.25 }, snow: { vis: 9000, cloud: 90, dim: 0.7, wind: 6, turb: 0.25, gust: 2.5, shear: 0 },
-      fog: { vis: 2500, cloud: 20, dim: 0.7, wind: 1, turb: 0, gust: 0, shear: 0 }, storm: { vis: 10000, cloud: 90, dim: 0.4, wind: 17, turb: 0.9, gust: 7, shear: 1 } };
-    const WDIR = { clear: 260, cloudy: 290, rain: 210, snow: 340, fog: 90, storm: 240 };
+      fog: { vis: 2500, cloud: 20, dim: 0.7, wind: 1, turb: 0, gust: 0, shear: 0 }, crosswind: { vis: 60000, cloud: 40, dim: 0.85, wind: 14, turb: 0.35, gust: 5, shear: 0.2 },
+      turbulence: { vis: 50000, cloud: 55, dim: 0.8, wind: 12, turb: 1, gust: 4, shear: 0.3 }, storm: { vis: 10000, cloud: 90, dim: 0.4, wind: 17, turb: 0.9, gust: 7, shear: 1 } };
+    const WDIR = { crosswind: 250, turbulence: 280, clear: 260, cloudy: 290, rain: 210, snow: 340, fog: 90, storm: 240 };
     /* 'auto' walks through this sequence, a few minutes each */
     const AUTO = ['clear', 'cloudy', 'rain', 'storm', 'rain', 'cloudy', 'clear', 'fog', 'cloudy', 'snow', 'cloudy'];
     let autoI = 0, autoT = 0, windDir = 260;
+    /* what 'auto' cycles through depends on where the aircraft is */
+    const CLIMATE = { desert: ['clear', 'clear', 'cloudy', 'clear', 'crosswind', 'clear'], tropics: ['cloudy', 'rain', 'storm', 'cloudy', 'clear', 'rain'],
+      polar: ['cloudy', 'snow', 'fog', 'clear', 'snow', 'crosswind'], temperate: AUTO };
+    const climate = () => { const lat = world.env.lat == null ? 38.5 : world.env.lat, lon = lastLon == null ? 68.8 : lastLon;
+      if (Math.abs(lat) > 60) return CLIMATE.polar; if (Math.abs(lat) < 14) return CLIMATE.tropics;
+      return (lat > 15 && lat < 33 && lon > -15 && lon < 72) || (lat < -18 && lat > -30 && lon > 115 && lon < 145) ? CLIMATE.desert : CLIMATE.temperate; };
     const cur = Object.assign({}, WX.clear);
     world.env = { mode: 'clear', weather: 'clear', hour: 11, windDir: 260, flash: 0 };
     world.weatherInfo = () => cur;
@@ -105,8 +112,9 @@
     function stepWeather(dt) {
       if (world.env.mode === 'auto' && (autoT -= dt) <= 0) {
         autoT = 150 + Math.random() * 120;
-        do { autoI = (autoI + 1) % AUTO.length; } while (AUTO[autoI] === 'snow' && settings.season !== 'winter');
-        world.env.weather = AUTO[autoI];
+        const list = climate();
+        do { autoI = (autoI + 1) % list.length; } while (list[autoI] === 'snow' && settings.season !== 'winter' && Math.abs(world.env.lat || 0) < 60);
+        world.env.weather = list[autoI];
       }
       const target = WX[world.env.weather], k = 1 - Math.exp(-dt / 14);
       for (const key in target) cur[key] += (target[key] - cur[key]) * k;
@@ -115,8 +123,9 @@
     }
     function applySky(alt, agl) {
       const w = cur, h = world.env.hour;
-      const elev = Math.sin((h - 6) / 12 * Math.PI), day = Math.max(0, Math.min(1, elev * 2.2 + 0.25)), dusk = Math.max(0, 1 - Math.abs(elev) * 3.5);
-      const az = (h / 24) * Math.PI * 2;
+      const phi = (world.env.lat == null ? 38.5 : world.env.lat) * D, decl = (settings.season === 'winter' ? -21 : 21) * D, H = (h - 12) * 15 * D;
+      const elev = Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(H), day = Math.max(0, Math.min(1, elev * 2.2 + 0.25)), dusk = Math.max(0, 1 - Math.abs(elev) * 3.5);
+      const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(decl) * Math.cos(phi)) + Math.PI;
       const dir = new BABYLON.Vector3(Math.sin(az) * Math.cos(elev * 1.2), Math.max(0.08, Math.abs(elev)), Math.cos(az) * Math.cos(elev * 1.2)).normalize();
       sun.direction = dir.scale(-1); world.sunDir = dir;
       disc.position = dir.scale(250000); disc.setEnabled(elev > -0.05 && w.dim > 0.75);
@@ -365,10 +374,21 @@
     const live = new Map();
     function refreshObjects(lat, lon) {
       const want = new Map();
-      const near = (o, km) => Math.abs(o.lat - lat) < km / 111 && Math.abs(o.lon - lon) < km / 85;
+      const cl = Math.max(0.1, Math.cos(lat * D));
+      const near = (o, km) => Math.abs(o.lat - lat) < km / 111 && Math.abs(geo.wrap180(o.lon - lon)) < km / (111 * cl);
       const far = { low: 14, medium: 20, high: 28, ultra: 40 }[world.quality];
       for (const t of geo.places) if (near(t, far)) want.set('t' + t.id, () => buildTown(t));
       for (const c of geo.real.cities) if (c.count && near(c, far)) want.set('c' + c.id, () => cityKit.build(c));
+      const E = F.earth; // outside Tajikistan: generated streets around the nearest big places
+      if (E && E.loaded && !(lat > 36.6 && lat < 41.1 && lon > 67.4 && lon < 75.1)) {
+        const list = E.citiesNear(lat, lon, far + 6).filter(x => x.c.pop >= 3000 && !(x.c.cc === 'TJ'));
+        list.sort((a, b) => a.d / Math.sqrt(a.c.pop + 5e4) - b.d / Math.sqrt(b.c.pop + 5e4));
+        for (const { c } of list.slice(0, { low: 2, medium: 3, high: 4, ultra: 6 }[world.quality])) want.set('g' + c.id, () => {
+          const cell = E.neighbourhood(c), o = cityKit.build(cell);
+          label(c[F.lang === 'en' ? 'en' : 'ru'] || c.en, o.root, geo.height(c.lat, c.lon) + 420, '#ffffff', 600);
+          return o;
+        });
+      }
       for (const a of geo.airports) if (near(a, 30)) want.set('a' + a.id, () => airports.build(a));
       F.terrain.vectors().bridges.forEach((b, i) => { if (near(b, 12)) want.set('b' + i, () => buildBridge(b)); });
       if (near({ lat: 38.37, lon: 69.35 }, 60)) want.set('dam', buildDam);
@@ -377,11 +397,14 @@
       for (const [k, o] of live) if (!want.has(k)) { if (o.dispose) o.dispose(); disposeNode(o.root); live.delete(k); }
       for (const [k, make] of want) if (!live.has(k)) { live.set(k, make()); break; } // one per call keeps frames smooth
     }
-    world.resetObjects = function () { for (const [, o] of live) { if (o.dispose) o.dispose(); disposeNode(o.root); } live.clear(); };
+    world.resetObjects = function () { lastLon = null; for (const [, o] of live) { if (o.dispose) o.dispose(); disposeNode(o.root); } live.clear(); };
     world.airportObject = id => live.get('a' + id);
-    let tick = 0;
+    let tick = 0, lastLon = null;
     world.update = function (lat, lon, alt, agl, dt, t, wind) {
-      const cos = Math.cos(lat * D), place = (node, o) => { node.position.x = (o.lon - lon) * geo.MLON * cos; node.position.z = (o.lat - lat) * geo.MLAT; };
+      const cos = Math.cos(lat * D), place = (node, o) => { node.position.x = geo.wrap180(o.lon - lon) * geo.MLON * cos; node.position.z = (o.lat - lat) * geo.MLAT; };
+      /* the clock shows local solar time: flying east it gets later, west earlier */
+      if (lastLon != null) world.env.hour = (world.env.hour + geo.wrap180(lon - lastLon) / 15 + 24) % 24;
+      lastLon = lon; world.env.lat = lat;
       stepWeather(dt);
       if (tick++ % 3 === 0) refreshObjects(lat, lon);
       if (tick % 4 === 1) applySky(alt, agl);
@@ -399,7 +422,7 @@
           }
         }
       }
-      for (const l of lakeMeshes) { l.m.position.x = (l.lon - lon) * geo.MLON * cos; l.m.position.z = (l.lat - lat) * geo.MLAT; l.m.scaling.x = cos / l.cos; }
+      for (const l of lakeMeshes) { l.m.position.x = geo.wrap180(l.lon - lon) * geo.MLON * cos; l.m.position.z = (l.lat - lat) * geo.MLAT; l.m.scaling.x = cos / l.cos; }
       const count = cloudCount(), base = 5200 - Math.max(0, Math.min(1, (cur.cloud - 8) / 50)) * 1900;
       const ax = lon * geo.MLON * C0, az = lat * geo.MLAT, wrap = v => ((v % 60000) + 90000) % 60000 - 30000;
       drift[0] = (drift[0] + dt * wind[0]) % 60000; drift[1] = (drift[1] + dt * wind[1]) % 60000;
