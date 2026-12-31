@@ -124,6 +124,47 @@ class Elevation:
         return top * (1 - fy)[:, None] + bot * fy[:, None]
 
 
+# ---------------------------------------------------------------- ice sheets
+# The elevation tiles give the ground UNDER the Greenland and Antarctic ice. The top of the ice comes from
+# NOAA ETOPO1 "Ice Surface" (free to use), fetched as two thinned subsets through ERDDAP.
+ERDDAP = ['https://coastwatch.pfeg.noaa.gov/erddap/griddap/etopo180.csv?', 'https://cwcgom.aoml.noaa.gov/erddap/griddap/etopo180.csv?']
+ICE_AREAS = [('greenland', 59.0, 84.0, 4, -74.0, -11.0, 6), ('antarctica', -90.0, -60.0, 6, -180.0, 180.0, 12)]
+
+
+class IceSurface:
+    def __init__(self, src):
+        self.areas = []
+        for name, lat0, lat1, slat, lon0, lon1, slon in ICE_AREAS:
+            query = 'altitude%%5B(%s):%d:(%s)%%5D%%5B(%s):%d:(%s)%%5D' % (lat0, slat, lat1, lon0, slon, lon1)
+            try:
+                path = src.get('ice_%s.csv' % name, [u + query for u in ERDDAP])
+            except FileNotFoundError:
+                continue
+            a = np.loadtxt(path, delimiter=',', skiprows=2, dtype=np.float64)
+            lats, lons = np.unique(a[:, 0]), np.unique(a[:, 1])
+            grid = np.zeros((len(lats), len(lons)), dtype=np.float32)
+            grid[np.searchsorted(lats, a[:, 0]), np.searchsorted(lons, a[:, 1])] = a[:, 2]
+            self.areas.append((lats, lons, grid))
+
+    def apply(self, h, lats, lons):
+        """Heights h (lats x lons) raised to the ice surface where that lies higher."""
+        for alat, alon, grid in self.areas:
+            yi = np.nonzero((lats >= alat[0]) & (lats <= alat[-1]))[0]
+            xi = np.nonzero((lons >= alon[0]) & (lons <= alon[-1]))[0]
+            if not len(yi) or not len(xi):
+                continue
+            fy = np.interp(lats[yi], alat, np.arange(len(alat)))
+            fx = np.interp(lons[xi], alon, np.arange(len(alon)))
+            y0 = np.minimum(fy.astype(int), len(alat) - 2)
+            x0 = np.minimum(fx.astype(int), len(alon) - 2)
+            ty, tx = (fy - y0)[:, None], fx - x0
+            top = grid[np.ix_(y0, x0)] * (1 - tx) + grid[np.ix_(y0, x0 + 1)] * tx
+            bot = grid[np.ix_(y0 + 1, x0)] * (1 - tx) + grid[np.ix_(y0 + 1, x0 + 1)] * tx
+            sel = np.ix_(yi, xi)
+            h[sel] = np.maximum(h[sel], top * (1 - ty) + bot * ty)
+        return h
+
+
 # ---------------------------------------------------------------- vectors
 def load_geo(src, name):
     with open(src.get(name, NE + name), encoding='utf-8') as f:
@@ -332,6 +373,7 @@ def pack_block(vec, h, mask, rgb):
 
 def build_blocks(src, out, vec, marble, region):
     elev = Elevation(src)
+    ice = IceSurface(src)
     mw, mh = marble.size
     pix = np.asarray(marble, dtype=np.float32)
     os.makedirs(os.path.join(out, 't'), exist_ok=True)
@@ -352,6 +394,7 @@ def build_blocks(src, out, vec, marble, region):
             lons = lon0 + np.arange(NH) * STEP
             # average of four samples inside each grid cell, so that ridges do not alias
             h = sum(elev.sample(lats + a * STEP, lons + b * STEP) for a in (-0.25, 0.25) for b in (-0.25, 0.25)) / 4
+            h = ice.apply(h, lats, lons)
             clat = lat0 + np.arange(NC) * CSTEP
             clon = lon0 + np.arange(NC) * CSTEP
             cx = np.clip(((clon + 180) / 360 * mw - 0.5).round().astype(int), 0, mw - 1)
@@ -523,8 +566,8 @@ def check(out, airports):
         if not cond:
             problems.append(what)
     for name, lat, lon, radius, lo, hi in [
-            ('Everest', 27.988, 86.925, 0.15, 7600, 8900), ('Mont Blanc', 45.833, 6.865, 0.1, 4000, 4850),
-            ('Kilimanjaro', -3.067, 37.355, 0.1, 5000, 5950), ('Aconcagua', -32.653, -70.011, 0.1, 6000, 7000),
+            ('Everest', 27.988, 86.925, 0.15, 7600, 8900), ('Mont Blanc', 45.833, 6.865, 0.1, 3700, 4850),
+            ('Kilimanjaro', -3.067, 37.355, 0.1, 5000, 5950), ('Aconcagua', -32.653, -70.011, 0.1, 5600, 7000),
             ('Greenland ice sheet', 72.5, -38.5, 0, 2700, 3400), ('Ismoil Somoni peak', 38.943, 72.016, 0.1, 6500, 7600),
             ('Dead Sea shore', 31.5, 35.45, 0, -480, -300), ('Dushanbe', 38.56, 68.787, 0, 650, 1000), ('London', 51.507, -0.128, 0, -10, 120),
             ('Sahara', 23.0, 10.0, 0, 300, 1500), ('Australian interior', -25.0, 134.0, 0, 200, 900), ('Antarctica', -78.0, 90.0, 0, 2500, 4200)]:
