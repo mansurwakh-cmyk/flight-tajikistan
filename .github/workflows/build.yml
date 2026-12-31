@@ -19,6 +19,7 @@ jobs:
       - run: python3 -c "import numpy, PIL" 2>/dev/null || pip install --quiet numpy pillow
       - run: node tests/geodata.test.js
       - run: node tests/global.test.js
+      - run: node tests/emergency.test.js
       - run: node tests/physics.test.js
       - run: node tests/landing.test.js
       - run: node tests/server.test.js

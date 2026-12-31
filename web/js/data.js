@@ -41,7 +41,7 @@
   M('chief','moscow','DYU','DME','b738',2500000,1500,['Somon Air: Москва','Somon Air: Москва','Somon Air: Moscow'],['Рейси дарозтарин: фуруди нарм ва баҳои на камтар аз 80.','Самый длинный рейс: мягкая посадка и оценка не ниже 80.','The long one: a smooth landing and a score of 80 or better.'],{ al:'somon', fpm:250, score:80 });
   F.achievements = {
     takeoff:T('Аввалин парвоз ба ҳаво','Первый взлёт','First take-off'), landing:T('Аввалин фуруд','Первая посадка','First landing'),
-    butter:T('Фуруди нарм (<180 fpm)','Мягкая посадка','Smooth landing (<180 fpm)'), norak:T('Норакро дидед','Увидел Нурек','Saw Norak'),
+    butter:T('Фуруди нарм (<180 fpm)','Мягкая посадка','Smooth landing (<180 fpm)'), mayday:T('Ҳавопайморо ҳангоми MAYDAY саломат шинондед','Благополучная аварийная посадка','Safe emergency landing'), norak:T('Норакро дидед','Увидел Нурек','Saw Norak'),
     vakhsh:T('Болои Вахш','Над Вахшем','Over Vakhsh'), intl:T('Парвозгари байналмилалӣ','Международник','International pilot'), ten:T('10 парвоз','10 полётов','10 flights')
   };
   const S = {
@@ -65,6 +65,9 @@
     fiction:T('ХАЁЛӢ','ВЫМЫШЛ.','FICTIONAL'), real:T('Воқеӣ','Реальный','Real'), field:T('Аэродром (ҳолати кориаш тасдиқ нашудааст)','Аэродром (статус не подтверждён)','Airfield (status unverified)'), intlAp:T('Байналмилалӣ','Международный','International'),
     checkin:T('Бақайдгирӣ','Регистрация','Check-in'), baggage:T('Бор','Багаж','Baggage'), boarding:T('Саворшавӣ','Посадка','Boarding'), seat:T('Ҷои худро интихоб кунед (барои намои салон)','Выберите место (вид из салона)','Pick your seat (cabin view)'), skip:T('Гузаштан','Пропустить','Skip'), pax:T('Мусофирон','Пассажиры','Passengers'),
     pause:T('Таваққуф','Пауза','Paused'), resume:T('Идома','Продолжить','Resume'), restart:T('Аз нав','Заново','Restart'), quit:T('Ба меню','В меню','Main menu'),
+    emergencies:T('Ҳолатҳои фавқулодда','Аварийные ситуации','Emergencies'), em_off:T('Хомӯш','Выкл.','Off'), em_rare:T('Кам-кам','Редко','Rare'), em_often:T('Зуд-зуд','Часто','Often'),
+    em_engfire:T('сӯхтори муҳаррик','пожар двигателя','engine fire'), em_engfail:T('муҳаррик аз кор баромад','отказ двигателя','engine failure'), em_birds:T('бархӯрд бо паррандаҳо','столкновение с птицами','bird strike'), em_smoke:T('дуд дар салон','дым в салоне','smoke in the cabin'),
+    em_rescue:T('Сӯхторнишонҳо кор мекунанд','Работают пожарные','Fire brigade at work'), em_bottle:T('Баллони оташнишонӣ кушода шуд','Огнетушитель двигателя сработал','Fire bottle discharged'), em_test:T('Санҷиши садама','Тест аварии','Test a failure'),
     crosswind:T('Боди паҳлӯӣ','Боковой ветер','Crosswind'), turbulence:T('Турбулентӣ','Турбулентность','Turbulence'),
     quality:T('Сифати графика','Качество графики','Graphics quality'), lang:T('Забон','Язык','Language'), sound:T('Садо','Звук','Sound'), weather:T('Обу ҳаво','Погода','Weather'), tod:T('Вақти рӯз','Время суток','Time of day'), season:T('Фасл','Сезон','Season'),
     clear:T('Соф','Ясно','Clear'), cloudy:T('Абрнок','Облачно','Cloudy'), rain:T('Борон','Дождь','Rain'), snow:T('Барф','Снег','Snow'), fog:T('Туман','Туман','Fog'), storm:T('Раъду барқ','Гроза','Storm'), summer:T('Тобистон','Лето','Summer'), winter:T('Зимистон','Зима','Winter'),

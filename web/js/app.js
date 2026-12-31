@@ -13,7 +13,7 @@
     missions: [], ach: [], history: [], flights: 0, lz: [], friends: [],
     owner: '', queues: {}, sync: {}, dirty: 0, // the signed-in account, what it has not sent yet and the cloud version last seen
     paint: {}, custom: [], condition: {}, minutes: 0, km: 0,
-    settings: { lang: 'tj', quality: 'medium', sound: true, weather: 'clear', hour: 11, season: 'winter', invert: false,
+    settings: { lang: 'tj', quality: 'medium', sound: true, weather: 'clear', hour: 11, season: 'winter', emergencies: 'rare', invert: false,
       sens: 1, rudSens: 1, deadZone: 0.05, response: 'real', voice: true, start: 'runway', panel2d: false, hudMap: true, hudData: true, hudExtra: true, hudGuide: true, hudCtx: true },
     mp: { name: '', room: 'tj', url: '', account: '', token: '' }, plan: { from: 'DYU', to: 'KQT', mode: 'free' }
   });
@@ -156,6 +156,7 @@
           field(t('weather'), select(s.weather, WEATHERS.map(w => [w, t(w)]), set('weather'))),
           field(t('tod'), select(String(s.hour), [[6, '06:00'], [8, '08:00'], [11, '11:00'], [14, '14:00'], [17.6, '17:40'], [19, '19:00'], [23, '23:00']].map(x => [String(x[0]), x[1]]), set('hour', Number))),
           field(t('season'), select(s.season, [['summer', t('summer')], ['winter', t('winter')]], set('season'))),
+          field(t('emergencies'), select(s.emergencies || 'rare', ['off', 'rare', 'often'].map(x => [x, t('em_' + x)]), set('emergencies'))),
           field(t('sound'), select(s.sound ? '1' : '0', [['1', 'ON'], ['0', 'OFF']], set('sound', v => v === '1'))),
           field(t('invert'), select(s.invert ? '1' : '0', [['0', 'ON'], ['1', 'OFF']], set('invert', v => v === '1'))),
           field(t('voice'), toggle('voice'))),
@@ -250,7 +251,7 @@
     if (launching) return;
     F.audio.init(); ui.closeShowroom();
     packsView.flush();
-    cfg = Object.assign({}, cfg); const al = cfg.mission && cfg.mission.al; // a mission flown for a named airline uses its paint
+    cfg = Object.assign({}, cfg); if (cfg.orig) { cfg.to = cfg.orig; delete cfg.orig; } const al = cfg.mission && cfg.mission.al; // a mission flown for a named airline uses its paint
     cfg.airline = ui.liveryFor(cfg.ac, al || save.airline, al ? { airline: al } : null);
     if (F.earth && F.earth.loaded) {
       launching = true;

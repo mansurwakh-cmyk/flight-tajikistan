@@ -129,6 +129,25 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await shot('14b-cruise');
   await page.click('[data-act=pause]'); await click('Ба меню');
 
+  /* ---------- an emergency: MAYDAY, landing, fire brigade ---------- */
+  await ev(async () => { const g = id => FST.geo.airports.find(a => a.id === id); await FST.app.launch({ from: g('DYU'), to: g('LBD'), ac: 'a320', airborne: true, pax: 0, payload: 0, noEmergency: true }); }); await sleep(800);
+  await ev(() => { FST.flight.fail('engfire', 1); }); await sleep(3500);
+  ok(await visible('#mayday') && await ev(() => FST.flight.info.emergency && FST.flight.s.dead === 1 && /MAYDAY/.test(document.querySelector('#atcLog').textContent)), 'engine fire: MAYDAY at once, one engine out');
+  ok(await ev(() => !!FST.flight.cfg.orig && FST.flight.s.ap.dest === FST.flight.cfg.to), 'diverting to the nearest airport');
+  await page.click('#bExt'); await sleep(4500); ok(await ev(() => !FST.flight.em.fire), 'fire bottle puts the flames out');
+  await ev(() => { const s = FST.flight.s, a = FST.flight.cfg.to, end = FST.geo.bestRunway(a, 0, 0), p = FST.geo.offset(a.lat, a.lon, (end.hdg + 180) % 360, a.len / 2 + 9000), psi = end.hdg * Math.PI / 180;
+    Object.assign(s, { lat: p.lat, lon: p.lon, alt: a.elev + 480, psi, theta: 0, phi: 0, vel: [Math.sin(psi) * 80, 0, Math.cos(psi) * 80], flaps: 2, gearDown: true, gearPos: 1, airTime: 100 });
+    Object.assign(s.ap, { dest: a, appr: end, lat: 'APPR', on: true, thrI: 0.4 }); FST.flight.rate = 8; });
+  await page.waitForFunction(() => !!FST.flight.em && !!FST.flight.em.rescue, null, { timeout: 200000 }).catch(() => {});
+  ok(await ev(() => !!FST.flight.em.rescue && FST.flight.s.engState === 'off' && FST.flight.s.gs < 2), 'stops after landing, engines shut, fire brigade called');
+  await sleep(1000); await shot('31-rescue'); await page.click('#bEmSkip'); await page.waitForSelector('#screen table', { timeout: 20000 }).catch(() => {});
+  ok(await ev(() => FST.app.getSave().ach.includes('mayday')), 'safe emergency landing is recorded');
+  await click('Анҷоми парвоз');
+  await ev(async () => { const g = id => FST.geo.airports.find(a => a.id === id); await FST.app.launch({ from: g('DYU'), to: g('LBD'), ac: 'a320', airborne: true, pax: 0, payload: 0, noEmergency: true }); }); await sleep(600);
+  await ev(() => { const s = FST.flight.s; s.alt = FST.geo.height(s.lat, s.lon) - 5; s.vel[1] = -60; }); await sleep(2500);
+  ok(await ev(() => !!FST.flight.s.crashed && !!FST.flight.em && !!FST.flight.em.rescue), 'a crash burns and the fire brigade comes before the report');
+  await page.click('#bEmSkip'); await page.waitForSelector('#screen h2', { timeout: 20000 }).catch(() => {}); await click('Ба меню');
+
   /* ---------- gate start: ground services, engine start, pushback, taxi ---------- */
   await click('ПАРВОЗ'); { const sel = page.locator('#screen select'); await sel.nth(0).selectOption('DYU'); await sel.nth(1).selectOption('KQT'); await sel.nth(3).selectOption('a320'); await sel.nth(5).selectOption('clear'); await sel.nth(6).selectOption('gate'); }
   await click('ОҒОЗИ ПАРВОЗ'); await sleep(1500); q = await st(); await shot('15-gate');
@@ -153,9 +172,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.click('[data-act=pause]'); await click('Ба меню');
 
   /* HUD visibility options */
-  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(12).selectOption('0'); await page.locator('header button').first().click();
+  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(13).selectOption('0'); await page.locator('header button').first().click();
   ok(await ev(() => FST.app.getSave().settings.hudMap === false), 'HUD mini-map can be switched off');
-  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(12).selectOption('1'); await page.locator('header button').first().click();
+  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(13).selectOption('1'); await page.locator('header button').first().click();
   await click('ПАРВОЗ'); { const sel = page.locator('#screen select'); await sel.nth(5).selectOption('clear'); await sel.nth(6).selectOption('runway'); await sel.nth(3).selectOption('dhc6'); }
   await page.locator('header button').first().click();
 

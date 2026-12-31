@@ -40,6 +40,8 @@ input[type=range]{touch-action:pan-x;padding:0}
 #chips span{background:rgba(6,14,26,.66);border-radius:5px;padding:0 5px;font:600 9px/1.6 ui-monospace,Menlo,monospace;color:#cfe0ff;white-space:nowrap}
 #phase{position:absolute;top:84px;left:50%;transform:translateX(-50%);font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--gold);text-shadow:0 1px 3px #000}
 #warn{position:absolute;top:96px;width:100%;text-align:center;font-weight:800;font-size:17px;color:var(--bad);text-shadow:0 1px 4px #000,0 0 10px #000;letter-spacing:1px}
+#mayday{position:absolute;top:62px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;white-space:nowrap;background:rgba(150,10,16,.86);border:1px solid #ff8b8f;border-radius:10px;padding:4px 10px;font-size:12px;z-index:5;pointer-events:auto}
+#mayday button{min-height:32px;min-width:40px;font-size:16px;padding:2px 8px}
 #msg{position:absolute;top:118px;left:50%;transform:translateX(-50%);width:max-content;max-width:46%;text-align:center;font-size:12px;text-shadow:0 1px 3px #000,0 0 8px #000}
 /* runway alignment guide */
 #guide{position:absolute;left:50%;top:50%;width:0;height:0}

@@ -35,6 +35,71 @@
     if (s.ap.on) { s.ap.on = false; $('apPanel').classList.add('hidden'); say('AP OFF', 2000); }
   }
 
+  /* ---------- emergencies: failure, MAYDAY, smoke, fire trucks ---------- */
+  let emFx = null;
+  function banner() {
+    const em = fl.em, box = $('mayday');
+    box.classList.toggle('hidden', !em && !(fl.info && fl.info.emergency));
+    if (!em) { $('maydayText').textContent = 'MAYDAY · 7700'; $('bExt').classList.add('hidden'); $('bEmSkip').classList.add('hidden'); return; }
+    $('maydayText').textContent = 'MAYDAY · ' + F.t(em.rescue ? 'em_rescue' : 'em_' + em.type) + ' · 7700';
+    $('bExt').classList.toggle('hidden', !(em.fire && !em.out && !em.rescue));
+    $('bEmSkip').classList.toggle('hidden', !em.rescue);
+  }
+  /* pick the airport to run to and tell everyone */
+  function mayday(what) {
+    const s = fl.s, I = fl.info;
+    const list = geo.airports.concat(F.earth && F.earth.loaded ? F.earth.airportsNear(s.lat, s.lon, 300).map(x => x.a) : []);
+    const port = F.emergency.nearest(list, s.lat, s.lon, fl.spec, geo.haversine) || fl.cfg.to;
+    if (port.global && !geo.airports.includes(port)) { F.earth.pinned.push(port); F.earth.activate(s.lat, s.lon); }
+    I.emergency = true;
+    fl.cfg = Object.assign({}, fl.cfg, { to: port, orig: fl.cfg.orig || fl.cfg.to });
+    s.ap.dest = port; s.ap.appr = null; if (s.ap.lat !== 'HDG' || s.ap.on) s.ap.lat = 'NAV';
+    fl.route = null; fl.rate = 1;
+    const call = 'MAYDAY MAYDAY MAYDAY, ' + callsign() + (what ? ', ' + F.t('em_' + what) : '');
+    atcLine(call, true); F.audio.radio(); F.audio.speak(call, true); say(call, 4000);
+    setTimeout(() => {
+      if (!fl.active) return;
+      const end = geo.bestRunway(port, world.env.windDir, world.weatherInfo().wind);
+      const text = F.L(F.atcText.emerg).replace('{cs}', callsign()).replace('{ap}', apName(port)).replace('{rw}', rwNum(end.hdg));
+      atcLine(text); F.audio.radio(); F.audio.speak(text, true); say(text, 9000);
+    }, 2600);
+    banner();
+  }
+  fl.fail = function (type, side) {
+    const s = fl.s;
+    if (!fl.active || fl.em || s.crashed) return false;
+    fl.em = F.emergency.start(type, side || (Math.random() < 0.5 ? -1 : 1)); fl.plan = null;
+    F.emergency.apply(fl.em, s, fl.spec);
+    F.audio.thud(true); F.audio.warn(F.emergency.TYPES[type].fire ? 'fire' : 'engine');
+    mayday(type);
+    return true;
+  };
+  fl.extinguish = () => { if (fl.em && F.emergency.extinguish(fl.em)) { say('🧯 ' + F.t('em_bottle'), 4000); F.audio.chime(); banner(); } };
+  function rescue() {
+    fl.em.rescue = { t: 0 }; fl.rate = 1;
+    const s = fl.s; P.setEngines(s, false); s.throttle = 0; s.parking = true; UI.throttle(0);
+    fl.setCamera('orbit', true); say('🚒 ' + F.t('em_rescue'), 8000); banner();
+  }
+  fl.skipRescue = () => { if (fl.em && fl.em.rescue) fl.em.rescue.t = Math.max(fl.em.rescue.t, F.emergency.DONE); };
+  function stepEmergency(dt) {
+    const s = fl.s, I = fl.info;
+    if (fl.plan && !fl.paused && F.emergency.due(fl.plan, { agl: s.agl, airTime: s.airTime, took: I.took, onGround: s.onGround, dist: geo.haversine(s.lat, s.lon, fl.cfg.to.lat, fl.cfg.to.lon) })) fl.fail(fl.plan.type, fl.plan.side);
+    const em = fl.em; if (!em) return;
+    if (!fl.paused) {
+      const was = em.fire + '|' + !!em.out;
+      F.emergency.step(em, dt);
+      if (was !== em.fire + '|' + !!em.out) banner();
+      /* wheels down with a failure: full stop on the spot, no go-around */
+      if (!em.rescue && I.took && I.landed && s.onGround) { s.ap.on = false; s.throttle = 0; s.brake = true; s.spoiler = 1; s.parking = false; if (s.gs < 1) rescue(); }
+      if (em.rescue && !em.rescue.done && em.rescue.t >= F.emergency.DONE) {
+        em.rescue.done = true; banner(); $('mayday').classList.add('hidden');
+        const near = geo.airports.find(a => geo.haversine(s.lat, s.lon, a.lat, a.lon) < a.len / 2 + 600);
+        if (!s.crashed) { F.app.achieve('mayday'); F.app.landed(near || null); }
+        else F.app.crashed(fl.crashWhy);
+      }
+    }
+  }
+
   /* cfg: {from, to, ac, airline, airborne, mission, pax, seat, payload, fuel, biz, start: 'gate'|'runway', gateN} */
   fl.start = function (cfg, settings) {
     fl.stop();
@@ -65,6 +130,10 @@
     fl.wp = 1;
     fl.info = { startFuel: fuel, took: !!cfg.airborne, landed: null, ended: false, way: 0, maxClimb: 0, startAlt: s.alt, violations: 0, turbSaid: false, upSaid: false, downSaid: false,
       atc: cfg.airborne ? 3 : 0, emergency: false, startElev: a.elev, bags, fuelFrom: fuel, rotateSaid: !!cfg.airborne, lastRa: 1e9, beltsInTurb: true, arrivalGate: null, depEnd: end.hdg };
+    fl.em = null; fl.crashWhy = ''; if (emFx) emFx.clear();
+    fl.plan = cfg.emergency ? { type: cfg.emergency, phase: cfg.airborne ? 'cruise' : 'climb', at: cfg.airborne ? 20 : 250, side: 1 }
+      : cfg.noEmergency ? null : F.emergency.plan(Math.random, settings.emergencies || 'rare', !!cfg.airborne);
+    $('mayday').classList.add('hidden');
     world.snapWeather(); world.menuMode = false; world.reserved = gate ? { id: a.id, z: gate.z } : null;
     fl.model = F.build3D(world.scene, spec, cfg.airline);
     shadowed = null; terrain.prime(s.lat, s.lon, s.alt);
@@ -80,7 +149,7 @@
   fl.fuelFor = (spec, km) => spec.tsfc * spec.thrust * (spec.prop ? 0.55 : 0.2) * (km * 1000 / spec.cruise + 600);
 
   fl.stop = function () {
-    fl.active = false;
+    fl.active = false; fl.em = null; fl.plan = null; if (emFx) emFx.clear(); $('mayday').classList.add('hidden');
     if (deck) { deck.dispose(); deck = null; }
     if (fl.model) { fl.model.dispose(); fl.model = null; }
     if (ground) ground.dispose();
@@ -94,6 +163,7 @@
 
   /* ---------- 3D view gestures ---------- */
   function bindView() {
+    $('bExt').onclick = () => fl.extinguish(); $('bEmSkip').onclick = () => fl.skipRescue();
     const view = $('view'), pts = new Map(); let pinchD = 0, lever = null;
     view.addEventListener('pointerdown', e => {
       F.audio.init();
@@ -194,6 +264,7 @@
     else if (cmd === 'belts') { fl.belts = !fl.belts; F.audio.chime(); if (fl.belts) announce('belts'); }
     else if (cmd === 'chime') F.audio.chime();
     else if (cmd === 'panel2d') { const set = F.settings(); set.panel2d = !set.panel2d; F.app.persist(); $('cockpit').classList.toggle('hidden', !(Cam.DECK[fl.cam] && set.panel2d)); }
+    else if (cmd === 'mayday') { if (!fl.fail(Object.keys(F.emergency.TYPES)[Math.floor(Math.random() * 4)])) say('✗', 1500); }
     else if (cmd === 'engines') toggleEngines();
     else if (cmd === 'doors') toggleDoors();
     else if (cmd === 'svc') service(arg);
@@ -273,7 +344,7 @@
     return [
       { act: 'engines', label: F.t(s.engState === 'off' ? 'engStart' : 'engStop'), on: s.engState !== 'off' },
       { act: 'doors', label: F.t('doors'), on: fl.doors }, { act: 'refuel', label: '⛽ ' + F.t('refuel') }, { act: 'wiper', label: F.t('wiper'), on: fl.wiper },
-      { act: 'belts', label: F.t('belts'), on: fl.belts }, { act: 'panel2d', label: F.t('panel2d'), on: F.settings().panel2d }, { act: 'park', label: F.t('parkBrake'), on: s.parking }, { act: 'chime', label: F.t('chime') }
+      { act: 'belts', label: F.t('belts'), on: fl.belts }, { act: 'panel2d', label: F.t('panel2d'), on: F.settings().panel2d }, { act: 'park', label: F.t('parkBrake'), on: s.parking }, { act: 'chime', label: F.t('chime') }, { act: 'mayday', label: '🚨 ' + F.t('em_test'), close: true }
     ];
   }
   function groundPanel() {
@@ -306,13 +377,13 @@
     const port = k === 'land' && geo.haversine(s.lat, s.lon, fl.cfg.to.lat, fl.cfg.to.lon) < 80000 ? fl.cfg.to : near;
     const rw = rwNum(depEnd(port).hdg);
     const fill = t => F.L(F.atcText[t]).replace('{cs}', cs).replace('{ap}', apName(port)).replace('{rw}', rw);
-    atcLine(cs + ' — ' + F.L(F.atcText[{ clr: 'bClr', taxi: 'bTaxi', takeoff: 'bTo', land: 'bLand', emerg: 'bEm' }[k]]), true); F.audio.radio();
+    if (k !== 'emerg') { atcLine(cs + ' — ' + F.L(F.atcText[{ clr: 'bClr', taxi: 'bTaxi', takeoff: 'bTo', land: 'bLand' }[k]]), true); F.audio.radio(); }
     let reply = k;
     if (k === 'clr' || k === 'taxi' || k === 'takeoff') {
       const step = { clr: 0, taxi: 1, takeoff: 2 }[k];
       if (!s.onGround) reply = 'air'; else if (fl.info.atc < step) reply = 'order'; else fl.info.atc = Math.max(fl.info.atc, step + 1);
     } else if (k === 'land') { if (s.onGround) reply = 'gnd'; else if (geo.haversine(s.lat, s.lon, port.lat, port.lon) > 45000) reply = 'far'; else fl.info.landClr = port.id; }
-    else { fl.info.emergency = true; fl.cfg.to = port; s.ap.dest = port; s.ap.appr = null; }
+    else return mayday(null);
     setTimeout(() => { if (fl.active) { const text = fill(reply); atcLine(text); F.audio.radio(); F.audio.speak(text, true); say(text); } }, 900);
   }
   function announce(k) { const text = F.L(F.paText[k]).replace('{ap}', apName(fl.cfg.to)).replace('{al}', fl.cfg.airline.name); say(text); F.audio.speak(text); }
@@ -335,7 +406,10 @@
       if (e.type === 'flameout') say(F.t('lowFuel'), 5000);
       if (e.type === 'pushbackDone') say(F.t('pushbackDone'), 7000);
       if (e.type === 'fault') F.report('physics', 'flight state reset after a non-finite value', fl.spec.id + ' alt ' + Math.round(s.alt));
-      if (e.type === 'crash') { F.audio.thud(true); const key = { gear: 'gearC', bank: 'bankC' }[e.why] || e.why; setTimeout(() => { if (fl.active) F.app.crashed(F.t(key)); }, 1200); }
+      if (e.type === 'crash') { F.audio.thud(true); const key = { gear: 'gearC', bank: 'bankC' }[e.why] || e.why; fl.crashWhy = F.t(key);
+        /* a wreck burns until the fire brigade is done; then the report */
+        if (!fl.em) fl.em = F.emergency.start('engfire', 1);
+        fl.em.fire = true; fl.em.rescue = { t: 0 }; fl.plan = null; fl.setCamera('orbit', true); say(F.t(key), 8000); banner(); }
     }
   }
   /* after landing: assign a stand and draw the way to it */
@@ -371,7 +445,7 @@
     if (!s.onGround && s.vs < -0.5 && I.airborneLong) for (const h of [500, 100, 50, 40, 30, 20, 10]) if (I.lastRa > h && ra <= h) F.audio.callout(String(h));
     I.lastRa = ra; if (s.agl > 200) I.airborneLong = true;
     if (s.onGround && !I.rotateSaid && !I.took && s.ias >= P.vRotate(s)) { I.rotateSaid = true; F.audio.callout('rotate'); say('VR — ' + F.t('vrRotate'), 2500); }
-    if (I.took && s.onGround && s.gs < 1 && I.landed && !I.ended) {
+    if (I.took && s.onGround && s.gs < 1 && I.landed && !I.ended && !fl.em) {
       I.ended = true; fl.rate = 1;
       const near = geo.airports.find(a => geo.haversine(s.lat, s.lon, a.lat, a.lon) < a.len / 2 + 600);
       pa('bye'); setTimeout(() => { if (fl.active) F.app.landed(near || null); }, 1500);
@@ -448,6 +522,9 @@
       F.earth.ensure(s.lat, s.lon, 350).then(fresh => { if (fresh) terrain.invalidate(); });
       F.earth.activate(s.lat, s.lon);
     }
+    stepEmergency(dt);
+    if (fl.em && !emFx) emFx = F.emergency.createFx(world.scene, geo);
+    if (emFx) emFx.frame({ em: fl.em, s, spec: fl.spec, dt: fl.paused ? 0 : dt, rate: fl.rate, time });
     terrain.setShadow(world.cloudShadow);
     terrain.update(s.lat, s.lon, s.alt, 7);
     world.update(s.lat, s.lon, s.alt, s.agl, dt, time, wind);
