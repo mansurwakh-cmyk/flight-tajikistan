@@ -70,6 +70,7 @@
     em_rescue:T('Сӯхторнишонҳо кор мекунанд','Работают пожарные','Fire brigade at work'), em_bottle:T('Баллони оташнишонӣ кушода шуд','Огнетушитель двигателя сработал','Fire bottle discharged'), em_test:T('Санҷиши садама','Тест аварии','Test a failure'),
     globe:T('Глобус','Глобус','Globe'), viaStops:T('Бо сӯзишгирӣ','С дозаправкой','Fuel stops'), noStops:T('Ин ҳавопаймо ба он ҷо бо сӯзишгирӣ ҳам намерасад','Этот самолёт не долетит туда даже с дозаправками','This aircraft cannot get there, even with fuel stops'),
     directWith:T('Бе нишастан мерасад','Долетят без посадки','Can fly it direct'), flyLeg:T('Қисми аввал','Первый участок','Fly first leg'), nextLeg:T('Қисми навбатӣ','Следующий участок','Next leg'), choose:T('Интихоб','Выбрать','Choose'),
+    school:T('Мактаби парвоз','Лётная школа','Flight school'), score2:T('Баҳо','Оценка','Score'), needWorld:T('Маълумоти ҷаҳон бор нашудааст','Данные мира не загружены','World data is not loaded'),
     pickHint:T('Фурудгоҳ, шаҳр ё кишвар…','Аэропорт, город или страна…','Airport, city or country…'), popular:T('Маъмултарин','Популярные','Popular'),
     crosswind:T('Боди паҳлӯӣ','Боковой ветер','Crosswind'), turbulence:T('Турбулентӣ','Турбулентность','Turbulence'),
     quality:T('Сифати графика','Качество графики','Graphics quality'), lang:T('Забон','Язык','Language'), sound:T('Садо','Звук','Sound'), weather:T('Обу ҳаво','Погода','Weather'), tod:T('Вақти рӯз','Время суток','Time of day'), season:T('Фасл','Сезон','Season'),

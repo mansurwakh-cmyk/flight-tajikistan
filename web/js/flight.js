@@ -94,7 +94,7 @@
       if (em.rescue && !em.rescue.done && em.rescue.t >= F.emergency.DONE) {
         em.rescue.done = true; banner(); $('mayday').classList.add('hidden');
         const near = geo.airports.find(a => geo.haversine(s.lat, s.lon, a.lat, a.lon) < a.len / 2 + 600);
-        if (!s.crashed) { F.app.achieve('mayday'); F.app.landed(near || null); }
+        if (!s.crashed) { F.app.achieve('mayday'); if (!fl.cfg.lesson) F.app.landed(near || null); }
         else F.app.crashed(fl.crashWhy);
       }
     }
@@ -109,7 +109,12 @@
     const gate = cfg.start === 'gate' && !cfg.airborne ? O.gateFor(a, spec, cfg.gateN || 0) : null;
     const bags = gate ? (cfg.pax || 0) * 20 : 0; // bags still on the apron when starting at the gate
     const o = { hdg: end.hdg, fuel, payload: Math.max(0, (cfg.payload || 0) - bags) };
-    if (cfg.airborne) {
+    if (cfg.approach) { // on the final approach of the destination, 8 km out, gear and flaps down
+      const land = depEnd(b), back = (land.hdg + 180) % 360, out = 8000, p = geo.offset(b.lat, b.lon, back, b.len / 2 + out);
+      let alt = b.elev + 15 + (out + 300) * Math.tan(3 * D);
+      for (let d = 1500; d <= out; d += 500) { const q = geo.offset(b.lat, b.lon, back, b.len / 2 + d); alt = Math.max(alt, geo.height(q.lat, q.lon) + 90 + d * 0.01); }
+      Object.assign(o, { lat: p.lat, lon: p.lon, hdg: land.hdg, airborne: true, alt, speed: spec.prop ? 55 : 80 });
+    } else if (cfg.airborne) {
       const brg = geo.bearing(a.lat, a.lon, b.lat, b.lon), p = geo.offset(a.lat, a.lon, brg, 3000);
       let top = a.elev; for (let d = 0; d < 30000; d += 2000) { const q = geo.offset(p.lat, p.lon, brg, d); top = Math.max(top, geo.height(q.lat, q.lon)); }
       Object.assign(o, { lat: p.lat, lon: p.lon, hdg: brg, airborne: true, alt: top + 700, speed: spec.prop ? 70 : 140 });
@@ -121,6 +126,7 @@
     const cruise = Math.min(spec.ceil, Math.round(Math.max(top + 900, Math.max(a.elev, b.elev) + Math.min(10500, dist * 0.03)) / 100) * 100);
     Object.assign(s.ap, { dest: b, alt: cruise, hdg: Math.round(geo.bearing(a.lat, a.lon, b.lat, b.lon)), spd: spec.prop ? 72 : Math.min(150, spec.cruise), lat: 'HDG', appr: null });
     if (cfg.airborne) s.ap.thrI = 0.6;
+    if (cfg.approach) { s.gearDown = true; s.gearPos = 1; s.flaps = 3; s.flapPos = 30; s.theta = 2 * D; const v = P.vRef(s) + 5; s.vel = [Math.sin(s.psi) * v, -v * 0.05, Math.cos(s.psi) * v]; s.throttle = s.engine = 0.36; }
     Object.assign(fl, { s, cfg, spec, active: true, paused: false, rate: 1, belts: !cfg.airborne && !gate, wiper: false, stand: null, gate });
     fl.lights = { beacon: !gate, nav: true, strobe: !gate, landing: !gate, taxi: false, dome: false };
     fl.doors = !!gate;
@@ -128,6 +134,10 @@
     if (gate) { const k = (a.type === 'real' || a.type === 'intl') && !spec.prop ? 'bridge' : 'stairs'; Object.assign(fl.services[k], { state: 'ready', pos: 1, work: 1, done: true }); fl.route = O.taxiRoute(a, gate, end.hdg); }
     else fl.route = null;
     fl.wp = 1;
+    const lesson = cfg.lesson ? F.school.get(cfg.lesson) : null;
+    fl.lesson = lesson ? F.school.start(lesson, s) : null;
+    $('school').classList.toggle('hidden', !lesson); $('school').textContent = '';
+    fl.discT = 0;
     fl.info = { startFuel: fuel, took: !!cfg.airborne, landed: null, ended: false, way: 0, maxClimb: 0, startAlt: s.alt, violations: 0, turbSaid: false, upSaid: false, downSaid: false,
       atc: cfg.airborne ? 3 : 0, emergency: false, startElev: a.elev, bags, fuelFrom: fuel, rotateSaid: !!cfg.airborne, lastRa: 1e9, beltsInTurb: true, arrivalGate: null, depEnd: end.hdg };
     fl.em = null; fl.crashWhy = ''; if (emFx) emFx.clear();
@@ -424,8 +434,29 @@
     fl.wp = 1; fl.info.arrivalGate = gate.label; fl.services = O.createServices(); world.reserved = { id: a.id, z: gate.z };
     atcLine(F.L(F.atcText.gateAssign).replace('{cs}', callsign()).replace('{g}', gate.label));
   }
+  /* the flight school: the current step on screen, ticked when the aircraft really does it */
+  let lessonShown = '';
+  function lessonStep(dt) {
+    const a = fl.lesson, s = fl.s, I = fl.info; if (!a) return;
+    if (!s.crashed && a.step(dt, s, { landed: I.landed, mayday: !!fl.em, dist: (la, lo) => geo.haversine(s.lat, s.lon, la, lo) })) {
+      F.audio.chime();
+      if (a.done) { const score = a.score(I.landed); fl.lesson = null; $('school').classList.add('hidden'); setTimeout(() => { if (fl.active) F.app.lessonDone(a.lesson.id, score); }, 1200); return; }
+    }
+    const st = a.lesson.steps[a.i], text = '🎓 ' + (a.i + 1) + '/' + a.lesson.steps.length + ' · ' + F.L(st.text);
+    if (text !== lessonShown || !$('school').textContent) $('school').textContent = lessonShown = text;
+  }
+  /* what the aircraft flies over for the first time */
+  function explore(dt) {
+    if ((fl.discT -= dt) > 0) return;
+    fl.discT = 3;
+    const s = fl.s; if (s.onGround) return;
+    const found = F.app.discover(s.lat, s.lon);
+    if (found.length) say('🧭 ' + found.slice(0, 3).map(x => F.L(x.name)).join(' · '), 4000);
+    if (Math.abs(s.lat) > 66.5) F.app.achieve('arctic');
+  }
   function progress(dt) {
     const s = fl.s, I = fl.info, m = fl.cfg.mission;
+    explore(dt / (fl.rate || 1));
     I.maxClimb = Math.max(I.maxClimb, s.alt - I.startAlt);
     const nearTo = (lat, lon, r) => !s.onGround && geo.haversine(s.lat, s.lon, lat, lon) < r;
     if (nearTo(38.388, 69.325, 5000)) F.app.achieve('norak');
@@ -445,7 +476,7 @@
     if (!s.onGround && s.vs < -0.5 && I.airborneLong) for (const h of [500, 100, 50, 40, 30, 20, 10]) if (I.lastRa > h && ra <= h) F.audio.callout(String(h));
     I.lastRa = ra; if (s.agl > 200) I.airborneLong = true;
     if (s.onGround && !I.rotateSaid && !I.took && s.ias >= P.vRotate(s)) { I.rotateSaid = true; F.audio.callout('rotate'); say('VR — ' + F.t('vrRotate'), 2500); }
-    if (I.took && s.onGround && s.gs < 1 && I.landed && !I.ended && !fl.em) {
+    if (I.took && s.onGround && s.gs < 1 && I.landed && !I.ended && !fl.em && !fl.cfg.lesson) {
       I.ended = true; fl.rate = 1;
       const near = geo.airports.find(a => geo.haversine(s.lat, s.lon, a.lat, a.lon) < a.len / 2 + 600);
       pa('bye'); setTimeout(() => { if (fl.active) F.app.landed(near || null); }, 1500);
@@ -512,7 +543,7 @@
       const env = { wind, turb: Math.min(1, wx.turb + nearRidge * (wx.wind / 8)), gust: wx.gust, shear: wx.shear, surface: world.surface() };
       for (let i = 0; i < fl.rate; i++) { if (s.push) O.stepPushback(s, dt); P.advance(s, dt, env); }
       world.env.hour = (world.env.hour + dt * fl.rate / 3600) % 24; // the sun moves with the flight clock: sunrise and sunset happen en route
-      events(); progress(dt * fl.rate);
+      events(); progress(dt * fl.rate); lessonStep(dt * fl.rate);
       if (s.ap.on) UI.throttle(s.throttle);
       F.net.sendState(s, fl.spec.id);
     }

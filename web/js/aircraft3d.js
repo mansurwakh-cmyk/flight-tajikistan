@@ -114,8 +114,8 @@
       const rows = spec.doubleDeck ? [-48, -2] : [-8];
       const step = spec.prop ? (spec.abreast <= 3 ? 0.075 : 0.026) : small ? 0.019 : 0.0135, wx = spec.prop ? 6 : 4, wy = spec.prop ? 8 : 6;
       const window_ = (n, row) => { g.fillStyle = '#8c97a6'; g.beginPath(); g.ellipse(u(n), row, wx + 1.2, wy + 1.2, 0, 0, 7); g.fill(); g.fillStyle = '#152234'; g.beginPath(); g.ellipse(u(n), row, wx, wy, 0, 0, 7); g.fill(); };
-      for (const row of rows) for (let n = spec.prop ? 0.3 : 0.2; n < (spec.prop ? 0.8 : 0.83); n += step) window_(n, row);
-      if (spec.hump) for (let n = 0.66; n < 0.83; n += 0.016) window_(n, -62);
+      if (!spec.freighter) for (const row of rows) for (let n = spec.prop ? 0.3 : 0.2; n < (spec.prop ? 0.8 : 0.83); n += step) window_(n, row);
+      if (spec.hump && !spec.freighter) for (let n = 0.66; n < 0.83; n += 0.016) window_(n, -62);
       /* doors */
       g.strokeStyle = '#5d6673'; g.lineWidth = 1.6;
       for (const n of spec.prop ? [0.24, 0.82] : [0.175, 0.855]) for (const row of spec.doubleDeck ? [-48, -2] : [-6]) g.strokeRect(u(n) - 8, row - 16, 16, 38);

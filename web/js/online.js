@@ -32,7 +32,7 @@
   const socketUrl = () => O.base().replace(/^http/, 'ws');
 
   /* ---------- the money rules, on this device ---------- */
-  O.env = () => ({ aircraft: id => F.aircraft.find(a => a.id === id) || null, airport: id => geo.airports.find(a => a.id === id) || null, missions: F.missions, stages: F.stages, achievements: F.achievements, haversine: geo.haversine });
+  O.env = () => ({ aircraft: id => F.aircraft.find(a => a.id === id) || null, airport: id => geo.airports.find(a => a.id === id) || (F.earth && F.earth.airport(id)) || null, missions: F.missions, stages: F.stages, achievements: F.achievements, haversine: geo.haversine });
   const uid = () => { const b = new Uint8Array(9); (G.crypto || {}).getRandomValues ? G.crypto.getRandomValues(b) : b.forEach((x, i) => b[i] = Math.random() * 256); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); };
   const queue = () => { const s = save(); if (!s.queues[s.owner]) s.queues[s.owner] = []; return s.queues[s.owner]; };
   /* apply one transaction: { ok, info } or { error }. Signed-in progress is also queued for the server. */

@@ -41,7 +41,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await click(name); const n = await page.locator('#screen button').count(); await shot('menu-' + name); ok(n >= 1, 'screen ' + name); await click('Ба қафо');
   }
 
-  ok(await page.locator('.menu button').count() === 12, 'main menu has 12 entries');
+  ok(await page.locator('.menu button').count() === 14, 'main menu has 14 entries');
   ok((await page.locator('#screen .brand').innerText()).includes('4.1.9'), 'logo block shows version 4.1.9');
 
   /* map + search */
@@ -118,6 +118,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await ev(() => { FST.flight.action('ap:appr'); FST.flight.rate = 16; });
   ok(await ev(() => FST.flight.s.ap.lat === 'NAV' && !!FST.flight.s.ap.appr), 'APPR far from the airport is armed, not flown blindly');
   await page.waitForSelector('#screen table', { timeout: 240000 }).catch(() => {});
+  const rep = await page.locator('#screen .results').innerText().catch(() => ''); await shot('12-result');
   ok(/fpm/.test(rep) && /\/100/.test(rep) && await ev(() => !!FST.flight.info.landed.runway), 'autoland → flight report with landing score: ' + rep.replace(/\s+/g, ' ').slice(0, 160));
   await click('Анҷоми парвоз'); ok(await ev(() => FST.app.getSave().flights === 1), 'flight saved to history');
 
@@ -186,7 +187,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   /* showroom: list, views, buying, repaint */
   await click('ТОЛОРИ ҲАВОПАЙМОҲО');
-  ok(await page.locator('.sr-list button').count() === 23, 'showroom lists the three Somon Air aircraft and 20 types');
+  ok(await page.locator('.sr-list button').count() === 26, 'showroom lists the three Somon Air aircraft and 23 types');
   await page.locator('.sr-list button.somon', { hasText: 'EY-777' }).click(); await sleep(400);
   ok((await page.locator('.sr-top .tag').innerText()).includes('Somon Air · EY-777') && await ev(() => FST.showroom.current() !== null), 'Somon Air 737-900ER is shown with its registration');
   const selBefore = await ev(() => FST.app.getSave().selected);
@@ -379,6 +380,32 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(await w.locator('#globeCard button').count() === 2, 'globe search shows the place with departure/destination buttons');
     await w.screenshot({ path: path.join(shots, '32-globe.png') });
     await w.click('#globeZin'); await w.click('#globeClose');
+    /* 5.00: missions by category, a long one leg by leg, the flight school, discovery */
+    await w.evaluate(() => { document.querySelector('#globeWrap').classList.add('hidden'); });
+    await w.goto(URL_); await w.waitForSelector('.menu', { timeout: 60000 });
+    await w.locator('.menu button', { hasText: 'МИССИЯҲО' }).click();
+    await w.locator('.chips button', { hasText: 'Байналмилалӣ' }).click();
+    ok(await w.locator('.card.mission').count() >= 12, 'missions are listed by category');
+    await w.locator('.chips button', { hasText: 'АФСОНАВӢ' }).click();
+    ok(await w.locator('.card.mission').count() === 1 && /Аз сатҳи 10/.test(await w.locator('.card.mission').innerText()), 'a legendary mission is locked until the rank');
+    await w.screenshot({ path: path.join(shots, '33-missions.png') });
+    await w.evaluate(() => { FST.app.getSave().xp = 40000; FST.app.flyMission('w_n01'); }); await sleep(2000);
+    ok(await w.evaluate(() => FST.flight.active && FST.flight.cfg.mission.id === 'w_n01' && FST.flight.cfg.hour === 21), 'a night mission starts at night');
+    await w.evaluate(() => { FST.flight.stop(); FST.app.flyMission('w_x02'); }); await sleep(2500);
+    ok(await w.evaluate(() => FST.flight.active && !FST.flight.s.onGround && FST.flight.s.gearDown && FST.flight.s.flaps === 3), 'a landing challenge starts on the final approach');
+    await w.screenshot({ path: path.join(shots, '34-approach.png') });
+    await w.goto(URL_); await w.waitForSelector('.menu', { timeout: 60000 });
+    await w.locator('.menu button', { hasText: 'Мактаби парвоз' }).click();
+    ok(await w.locator('.card.mission').count() === 11, 'the flight school has eleven lessons');
+    await w.locator('.card.mission button').first().click(); await sleep(2000);
+    ok(await w.evaluate(() => /1\/6/.test(document.querySelector('#school').textContent)), 'a lesson shows its first step');
+    await w.evaluate(() => { FST.flight.s.phi = -0.6; }); await sleep(3500);
+    ok(await w.evaluate(() => /2\/6/.test(document.querySelector('#school').textContent)), 'banking left ticks the step');
+    await w.screenshot({ path: path.join(shots, '35-school.png') });
+    await w.goto(URL_); await w.waitForSelector('.menu', { timeout: 60000 });
+    await w.locator('.menu button', { hasText: 'Кашфи ҷаҳон' }).click();
+    ok(/Эверест/.test(await w.locator('#screen').innerText()), 'the discovery screen lists the places to find');
+    await w.screenshot({ path: path.join(shots, '36-discovery.png') });
     await ctx.close();
   }
 

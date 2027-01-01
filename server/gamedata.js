@@ -1,6 +1,6 @@
 /* The game's own tables (aircraft, airports, missions) plus what administrators added or changed. */
 'use strict';
-require('../web/js/geo.js'); require('../web/js/aircraft-data.js'); require('../web/js/data.js');
+require('../web/js/geo.js'); require('../web/js/aircraft-data.js'); require('../web/js/data.js'); require('../web/js/career.js');
 const F = globalThis.FST;
 
 const KINDS = ['aircraft', 'airline', 'airport', 'mission', 'pack'];

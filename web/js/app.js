@@ -12,7 +12,7 @@
     mansur: { name: 'Mansur Air', c1: '#0f7a5a', c2: '#e8b93c', code: 'MA', shape: 'mountain', price: 100, pilots: 1, crew: 2, routes: [], terminals: {} },
     missions: [], ach: [], history: [], flights: 0, lz: [], friends: [],
     owner: '', queues: {}, sync: {}, dirty: 0, // the signed-in account, what it has not sent yet and the cloud version last seen
-    paint: {}, custom: [], condition: {}, minutes: 0, km: 0,
+    paint: {}, custom: [], condition: {}, minutes: 0, km: 0, stats: {}, trip: null, school: {}, disc: { ap: [], cc: [], city: [], place: [] },
     settings: { lang: 'tj', quality: 'medium', sound: true, weather: 'clear', hour: 11, season: 'winter', emergencies: 'rare', invert: false,
       sens: 1, rudSens: 1, deadZone: 0.05, response: 'real', voice: true, start: 'runway', panel2d: false, hudMap: true, hudData: true, hudExtra: true, hudGuide: true, hudCtx: true },
     mp: { name: '', room: 'tj', url: '', account: '', token: '' }, plan: { from: 'DYU', to: 'KQT', mode: 'free' }
@@ -21,7 +21,7 @@
   /* a stored save from any earlier version, completed with the fields added since; null if it is not a save */
   function upgrade(raw) {
     if (!raw || raw.v !== 1) return null;
-    const out = Object.assign(fresh(), raw); for (const k of ['mansur', 'settings', 'mp', 'plan', 'queues', 'sync']) out[k] = Object.assign(fresh()[k], raw[k]);
+    const out = Object.assign(fresh(), raw); for (const k of ['mansur', 'settings', 'mp', 'plan', 'queues', 'sync', 'disc']) out[k] = Object.assign(fresh()[k], raw[k]);
     return out;
   }
   try { save = upgrade(JSON.parse(localStorage.getItem(KEY))) || save; } catch (e) { stored = false; }
@@ -83,7 +83,8 @@
     const to = p.leg;
     if (to.global) F.earth.pinned.push(to);
     const cfg = { from: p.a, to, ac: p.spec.id, leg: to !== p.b };
-    launch(airborne ? Object.assign(cfg, { airborne: true, pax: 0, payload: 0 }) : Object.assign(cfg, { pax: Math.round(p.spec.seats * 0.6), payload: p.spec.seats * 60, start: save.settings.start, gateN: save.flights }));
+    const load = p.spec.cargo ? { pax: 0, cargo: p.spec.cargo * 0.7, payload: p.spec.cargo * 0.7 } : { pax: Math.round(p.spec.seats * 0.6), payload: p.spec.seats * 60 };
+    launch(airborne ? Object.assign(cfg, { airborne: true, pax: 0, payload: 0 }) : Object.assign(cfg, load, { start: save.settings.start, gateN: save.flights }));
   }
   const hm = hrs => Math.floor(hrs) + ':' + String(Math.round((hrs % 1) * 60) % 60).padStart(2, '0');
   const demand = (spec, km, toId) => F.economy.demand(save, toId);
@@ -162,7 +163,7 @@
       const bars = ['checkin', 'baggage', 'boarding'].map(k => { const i = h('i'); return { i, el: h('div', {}, h('small', {}, t(k)), h('div', { class: 'prog' }, i)) }; });
       let prog = 0;
       const startB = btn(t('start'), () => go(), 'gold', true);
-      const go = () => { clearInterval(timer); launch({ from: a, to: b, ac: spec.id, pax, seat, biz: true, payload: pax * 100, start: save.settings.start, gateN: save.flights }); };
+      const go = () => { clearInterval(timer); launch({ from: a, to: b, ac: spec.id, pax: spec.cargo ? 0 : pax, cargo: spec.cargo ? spec.cargo * 0.7 : 0, seat, biz: true, payload: spec.cargo ? spec.cargo * 0.7 : pax * 100, start: save.settings.start, gateN: save.flights }); };
       const step = d => { prog = Math.min(3, prog + d); bars.forEach((x, n) => x.i.style.width = Math.max(0, Math.min(1, prog - n)) * 100 + '%'); if (prog >= 3) { startB.disabled = false; clearInterval(timer); } };
       const timer = setInterval(() => { if (screen !== 'boarding') return clearInterval(timer); step(0.08); }, 200);
       F.audio.chime();
@@ -218,7 +219,7 @@
         sc ? h('div', { class: 'card score' }, h('div', { class: 'row' }, h('span', { class: 'grade g' + sc.grade[0] }, sc.grade), h('div', {}, h('b', { class: 'big' }, sc.score + '/100'), h('div', {}, t('score')))),
           sc.parts.map(p => { const i = h('i'); i.style.width = p.score + '%'; return h('div', { class: 'part' }, h('div', { class: 'partH' }, h('span', {}, t(p.key)), h('small', {}, p.detail), h('b', {}, String(p.score))), h('div', { class: 'prog' }, i)); })) : null,
         h('div', { class: 'card' }, h('table', {}, r.rows.map(x => h('tr', {}, h('td', {}, x[0]), h('td', {}, x[1])))))),
-        h('div', { class: 'row', style: 'margin-top:8px' }, btn(t('endFlight'), quit, 'gold'), r.next ? btn(t('nextLeg') + ' ▸', () => { quit(); show('fly'); }, 'gold') : null, btn(t('restart'), () => launch(F.flight.cfg)), r.stay ? btn(t('resume'), resume) : null)];
+        h('div', { class: 'row', style: 'margin-top:8px' }, btn(t('endFlight'), quit, 'gold'), r.next ? btn(t('nextLeg') + ' ▸', () => { quit(); if (typeof r.next === 'string') flyMission(r.next); else show('fly'); }, 'gold') : null, r.lesson ? btn('🎓 ' + t('school'), () => { quit(); show('school'); }, 'gold') : null, btn(t('restart'), () => launch(F.flight.cfg)), r.stay ? btn(t('resume'), resume) : null)];
     },
     crash(why) {
       const s = F.flight.s;
@@ -273,18 +274,57 @@
     save.history.push({ from: cfg.from.id, to: at ? at.id : '—', ac: spec.id, fpm: e.fpm, min, grade: score.grade }); if (save.history.length > 30) save.history.shift();
     const m = cfg.mission, biz = !!cfg.biz;
     const r = tx({ t: 'flight', from: cfg.from.id, to: cfg.to.id, at: at ? at.id : null, ac: spec.id, runway: !!e.runway, minutes: s.time / 60, km, fpm: e.fpm, score: score.score,
-      maxG: s.maxG, maxBank: s.maxBank, violations: I.violations, beltsInTurb: !!I.beltsInTurb, biz, pax: biz ? cfg.pax : 0, fuel: biz ? Math.max(0, I.startFuel - s.fuel) : 0,
+      em: !!fl.em, cargo: cfg.cargo || 0, maxG: s.maxG, maxBank: s.maxBank, violations: I.violations, beltsInTurb: !!I.beltsInTurb, biz, pax: biz ? cfg.pax : 0, fuel: biz ? Math.max(0, I.startFuel - s.fuel) : 0,
       mission: m ? m.id : null, way: I.way || 0, climb: I.maxClimb || 0 });
     cfg.biz = false;
     if (r.ok && r.info.eco) { const x = r.info.eco; rows.push([t('satisf'), r.info.sat + '%'], [t('income'), money(x.revenue)], [t('fuelCost'), money(-x.fuel)], [t('salary'), money(-x.salaries)], [t('fees'), money(-x.fees)], [t('profit'), money(x.profit)]); }
     if (m) { rows.push([t('mission'), r.ok && r.info.mission ? '✓ ' + t('done') : '✗']); if (r.ok && r.info.reward != null) rows.push(['+', money(r.info.reward) + ' · ' + r.info.xp + ' XP']); if (r.ok && r.info.cert) rows.push(['🎓 ' + t('cert'), F.L(F.stages.find(x => x.id === r.info.cert).name) + ' · +' + money(r.info.certMoney)]); }
     if (onDest && at.type === 'intl') achieve('intl'); if (save.flights >= 10) achieve('ten');
+    if (at && e.runway) for (const id of F.career.arrive(save.disc, { from: cfg.from, at, continent })) achieve(id);
     /* a refuelling stop on a long route: the next leg starts here */
-    const next = cfg.leg && onDest && save.plan.to !== at.id;
-    if (next) save.plan.from = at.id;
+    const next = m ? (r.ok && r.info.leg ? m.id : false) : cfg.leg && onDest && save.plan.to !== at.id;
+    if (next === true) save.plan.from = at.id;
     persist(); fl.paused = true; show('result', { rows, score, stay: true, next });
   }
-  function crashed(why) { const fl = F.flight; fl.paused = true; if (fl.cfg.biz) { tx({ t: 'crash', ac: fl.spec.id, biz: true }); fl.cfg.biz = false; } show('crash', why); }
+  function crashed(why) { const fl = F.flight; fl.paused = true; if (!fl.cfg.lesson) { tx({ t: 'crash', ac: fl.spec.id, biz: !!fl.cfg.biz, mission: fl.cfg.mission && fl.cfg.mission.id }); fl.cfg.biz = false; } show('crash', why); }
+
+  /* ---------- missions, flight school, discovery ---------- */
+  const continent = cc => { const c = F.earth && F.earth.countries[cc]; return c ? c[4] : cc === 'TJ' ? 'Asia' : null; };
+  /* a mission: straight there when one tank is enough, otherwise leg by leg with fuel stops */
+  function flyMission(id) {
+    const m = F.missions.find(x => x.id === id); if (!m) return;
+    const spec = F.getAircraft(m.ac), known = x => geo.airports.find(a => a.id === x) || (F.earth && F.earth.airport(x));
+    const trip = save.trip && save.trip.m === m.id ? save.trip : null;
+    const a = known(trip ? trip.at : m.from), goal = known(m.to);
+    if (!a || !goal) return toast(t('needWorld'));
+    let b = goal;
+    if (a !== goal && F.flight.fuelFor(spec, geo.haversine(a.lat, a.lon, goal.lat, goal.lon) / 1000) * 1.1 > spec.fuelMax) {
+      const stops = F.earth && F.earth.loaded ? F.planner.stops(a, goal, spec, geo, F.earth.airportsNear) : null;
+      if (!stops) return toast(t('noStops'));
+      if (stops.length) b = stops[0];
+    }
+    for (const x of [a, b]) if (x.global) F.earth.pinned.push(x);
+    const pax = m.cargo ? 0 : m.pax || Math.round(spec.seats * 0.5);
+    launch({ from: a, to: b, ac: m.ac, mission: m, leg: b !== goal, pax, cargo: m.cargo || 0, payload: m.cargo || pax * 100, wx: m.wx, hour: m.hour,
+      approach: m.approach, airborne: !!m.approach, emergency: m.em, noEmergency: !m.em });
+  }
+  function flyLesson(id) {
+    const l = F.school.get(id); if (!l) return;
+    const a = airport(l.from);
+    launch({ from: a, to: a, ac: l.ac, lesson: l.id, airborne: !!(l.airborne || l.approach), approach: l.approach, wx: l.wx || 'clear', hour: l.hour != null ? l.hour : 11, emergency: l.emergency, noEmergency: !l.emergency, pax: 0, payload: 0 });
+  }
+  function lessonDone(id, score) {
+    const fl = F.flight, l = F.school.get(id);
+    save.school[id] = Math.max(save.school[id] || 0, score);
+    if (F.school.lessons.every(x => save.school[x.id])) achieve('school');
+    persist(); fl.paused = true;
+    show('result', { rows: [[t('school'), L(l.name)], [t('score2'), score + '/100'], [t('done'), Object.keys(save.school).length + '/' + F.school.lessons.length]], lesson: id });
+  }
+  function discover(lat, lon) {
+    const out = F.career.discover(save.disc, lat, lon, { haversine: geo.haversine, citiesNear: F.earth && F.earth.loaded ? F.earth.citiesNear : null });
+    if (out.length) persist(true);
+    return out;
+  }
 
   /* ---------- flight lifecycle ---------- */
   let launching = false;
@@ -299,7 +339,7 @@
       try { cfg.routeTop = await F.earth.prepare(cfg.from, cfg.to); } catch (e) { console.warn('World data: ' + e.message); } finally { launching = false; }
       terrain.invalidate();
     }
-    world.setEnvironment(save.settings.weather, save.settings.hour);
+    world.setEnvironment(cfg.wx || save.settings.weather, cfg.hour != null ? cfg.hour : save.settings.hour);
     show('none'); F.flight.start(cfg, save.settings); F.net.spawn(); // a new flight may start anywhere
     const el = document.documentElement; try { if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {}); if (screenOri()) screenOri().lock('landscape').catch(() => {}); } catch (e) { /* not supported on iPhone */ }
   }
@@ -424,11 +464,11 @@
 
   /* ---------- boot ---------- */
   function boot() {
-    ui = F.screens({ h, btn, select, field, header, show, rerender, persist, toast, money, t, L, tx, save: () => save, level, openMap, rent, plan, runDay, launch, airport, stored: () => stored });
+    ui = F.screens({ h, btn, select, field, header, show, rerender, persist, toast, money, t, L, tx, save: () => save, level, openMap, rent, plan, runDay, launch, flyMission, flyLesson, airport, stored: () => stored });
     multiView = F.multiScreen({ h, btn, select, field, header, show, resume, rerender, persist, toast, t, save: () => save, launch, airport, curAirline });
     accountView = F.accountScreen({ h, btn, field, header, show, rerender, persist, toast, t, save: () => save, localProfile: () => ui.profile() });
     packsView = F.packsScreen({ h, btn, header, rerender, toast, t, isOpen: () => screen === 'downloads', worldChanged });
-    Object.assign(SCREENS, { home: ui.home, aircraft: ui.aircraft, airlines: ui.airlines, manage: ui.manage, career: ui.career, missions: ui.missions });
+    Object.assign(SCREENS, { home: ui.home, aircraft: ui.aircraft, airlines: ui.airlines, manage: ui.manage, career: ui.career, missions: ui.missions, school: ui.school, discovery: ui.discovery });
     /* redraw when something arrives from the server, unless the player is typing or flying */
     F.online.init({ save: () => save, persist, fresh, toast, apply: () => { apply('lang'); apply('quality'); apply('weather'); }, syncZones, airlineName: () => curAirline().name,
       redraw: () => { if (['profile', 'multi', 'news', 'home', 'manage'].includes(screen) && !F.multiScreen.busy()) rerender(); } });
@@ -516,6 +556,6 @@
     window.addEventListener('resize', () => { if (!$('mapWrap').classList.contains('hidden')) map.draw(); });
   }
 
-  F.app = { openMap, openGlobe, pause, refuel, addFuel, persist, achieve, landed, crashed, show, getSave: () => save, launch };
+  F.app = { openMap, openGlobe, pause, refuel, addFuel, persist, achieve, landed, crashed, discover, lessonDone, flyMission, show, getSave: () => save, launch };
   boot();
 })();
