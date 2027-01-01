@@ -42,7 +42,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
 
   ok(await page.locator('.menu button').count() === 14, 'main menu has 14 entries');
-  ok((await page.locator('#screen .brand').innerText()).includes('4.1.9'), 'logo block shows version 4.1.9');
+  ok((await page.locator('#screen .brand').innerText()).includes('5.00'), 'logo block shows version 5.00');
 
   /* map + search */
   await click('ХАРИТАИ ҶАҲОН'); await page.click('#mapTj'); await sleep(400); await shot('02-map');

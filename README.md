@@ -1,4 +1,4 @@
-# Flight Simulator Tajikistan — Version 4.1.9
+# Flight Simulator Tajikistan — Version 5.00
 
 Симулятори парвоз дар Тоҷикистон (Babylon.js + Capacitor) барои Android ва iPhone.
 
@@ -42,7 +42,7 @@ iOS (танҳо дар Mac бо Xcode):
     tools/          скриншотҳо (workflow-и Screenshots, ҳангоми push ба preview)
 
 ## Версия
-4.1.9 (Android versionCode 419, iOS build 419). ID-и барнома: `tj.mansurair.flightsim`.
+5.00 (Android versionCode 500, iOS build 500). ID-и барнома: `tj.mansurair.flightsim`.
 
 ## Ҳисобҳо, Google, админ ва мултиплеер
 Ин ҳама сервер мехоҳад: ниг. `server/README.md`. Бе сервер бозӣ «офлайн»-ро нишон медиҳад.
