@@ -1,6 +1,7 @@
 /* node tests/server.test.js — starts the real server and connects the real client code with Node's WebSocket.
    Google is replaced by a local key server, so tokens can be signed here; everything else is the real thing. */
 'use strict';
+process.env.FST_WORLD_AIRPORTS = '0'; // tests do not download anything
 const path = require('path'), fs = require('fs'), os = require('os'), http = require('http'), crypto = require('crypto'), { spawn } = require('child_process');
 const { DatabaseSync } = require('node:sqlite');
 const PORT = 8131, KEYS = 8132, URL_ = 'ws://localhost:' + PORT, WEB = 'http://localhost:' + PORT, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fstdb-'));

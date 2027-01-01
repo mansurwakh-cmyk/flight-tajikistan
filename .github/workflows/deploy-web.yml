@@ -1,0 +1,46 @@
+name: Web version to own hosting
+# Copies the browser version of the game to a Linux hosting over SSH. Run by hand (Actions > this workflow > Run
+# workflow) or by pushing to the deploy-web branch. Needs these repository secrets:
+#   HOSTING_HOST, HOSTING_USER, HOSTING_PASSWORD; optional HOSTING_PORT (22) and HOSTING_PATH (public_html/flight)
+on:
+  push:
+    branches: [deploy-web]
+  workflow_dispatch:
+jobs:
+  data:
+    uses: ./.github/workflows/geodata.yml
+  deploy:
+    needs: data
+    runs-on: ubuntu-latest
+    env:
+      SSHPASS: ${{ secrets.HOSTING_PASSWORD }}
+      HOST: ${{ secrets.HOSTING_HOST }}
+      LOGIN: ${{ secrets.HOSTING_USER }}
+      PORT: ${{ secrets.HOSTING_PORT || '22' }}
+      TARGET: ${{ secrets.HOSTING_PATH || 'public_html/flight' }}
+    steps:
+      - name: Check the secrets are set
+        run: |
+          if [ -z "$HOST" ] || [ -z "$LOGIN" ] || [ -z "$SSHPASS" ]; then
+            echo "::error::Add the repository secrets HOSTING_HOST, HOSTING_USER and HOSTING_PASSWORD (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          if ! printf '%s' "$TARGET" | grep -Eq '^[A-Za-z0-9._/~-]+$'; then echo "::error::HOSTING_PATH may hold only letters, digits, . _ - / ~"; exit 1; fi
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v5
+        with:
+          name: geodata
+          path: web/data
+      - run: npm install --no-audit --no-fund
+      - run: node prepare.js
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq sshpass rsync
+      - name: Copy the game to the hosting
+        # nothing already on the hosting is deleted
+        run: |
+          SSH="ssh -p $PORT -o StrictHostKeyChecking=accept-new"
+          sshpass -e $SSH "$LOGIN@$HOST" "mkdir -p '$TARGET'; echo Node on the hosting: \$(node -v 2>/dev/null || echo none)"
+          sshpass -e rsync -az -e "$SSH" www/ "$LOGIN@$HOST:$TARGET/"
+          echo "Copied to $TARGET"

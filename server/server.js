@@ -248,5 +248,6 @@ server.on('upgrade', (req, socket) => {
 });
 setInterval(() => { for (const c of clients) if (Date.now() - c.seen > 30000) c.drop(); }, 5000).unref();
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { for (const c of [...clients]) c.drop(); db.close(); process.exit(0); });
+if (process.env.FST_WORLD_AIRPORTS !== '0') require('./world-airports.js').load();
 server.listen(PORT, () => console.log('Flight Simulator Tajikistan server: ' + (tls ? 'https' : 'http') + '://localhost:' + PORT + (config.clientIds.length ? '' : '  (Google sign-in is not configured)')));
 module.exports = server;

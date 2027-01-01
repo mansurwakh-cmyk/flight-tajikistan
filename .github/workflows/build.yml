@@ -30,6 +30,7 @@ jobs:
       - run: node tests/physics.test.js
       - run: node tests/landing.test.js
       - run: node tests/server.test.js
+      - run: node tests/airports.test.js
       - run: node tests/people.test.js
       - run: node tests/missions.test.js
       - run: node tests/traffic.test.js
