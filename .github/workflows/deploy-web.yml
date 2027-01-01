@@ -53,19 +53,19 @@ jobs:
           dom=$(getent ahostsv4 flight.tj | awk 'NR==1{print $1}')
           own=$(getent ahostsv4 "$HOST" | awk 'NR==1{print $1}')
           if [ -z "$dom" ]; then echo "DNS: flight.tj has no address"; elif [ "$dom" = "$own" ]; then echo "DNS: flight.tj points to this hosting"; else echo "DNS: flight.tj points to another server"; fi
-          if [ -z "$TARGET" ] && grep -qx 'OTHER www/flight.tj' found.txt; then
-            TARGET=www/flight.tj
-            echo "TARGET=$TARGET" >> "$GITHUB_ENV"
-          fi
           if [ -z "$TARGET" ]; then
-            root=$(grep -m1 '^FOUND ' found.txt | cut -d' ' -f2)
-            if [ -z "$root" ]; then echo "::error::No website folder found. Set the HOSTING_PATH secret."; exit 1; fi
-            echo "TARGET=$root/flight" >> "$GITHUB_ENV"
+            if ! grep -qx "FOUND www/$HOST" found.txt; then echo "::error::No folder www/<site> found. Set the HOSTING_PATH secret."; exit 1; fi
+            echo "TARGET=www/$HOST" >> "$GITHUB_ENV"
           fi
+          if grep -qx 'OTHER www/flight.tj' found.txt; then echo "SECOND=www/flight.tj" >> "$GITHUB_ENV"; fi
       - name: Copy the game to the hosting
         # nothing already on the hosting is deleted
         run: |
           SSH="ssh -p $PORT -o StrictHostKeyChecking=accept-new"
           sshpass -e $SSH "$LOGIN@$HOST" "mkdir -p '$TARGET'; echo Node on the hosting: \$(node -v 2>/dev/null || echo none)"
-          sshpass -e rsync -az -e "$SSH" www/ "$LOGIN@$HOST:$TARGET/"
-          echo "Copied to $TARGET"
+          for t in "$TARGET" $SECOND; do
+            # keep the page that was there before the game
+            sshpass -e $SSH "$LOGIN@$HOST" "cd '$t' && if [ -f index.html ] && [ ! -f index.before-game.html ] && ! grep -qi 'flight simulator' index.html; then cp index.html index.before-game.html; fi"
+            sshpass -e rsync -az -e "$SSH" www/ "$LOGIN@$HOST:$t/"
+            echo "Copied to $t"
+          done
