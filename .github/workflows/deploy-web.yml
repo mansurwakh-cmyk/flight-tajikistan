@@ -17,7 +17,7 @@ jobs:
       HOST: ${{ secrets.HOSTING_HOST }}
       LOGIN: ${{ secrets.HOSTING_USER }}
       PORT: ${{ secrets.HOSTING_PORT || '22' }}
-      TARGET: ${{ secrets.HOSTING_PATH || 'public_html/flight' }}
+      TARGET: ${{ secrets.HOSTING_PATH }}
     steps:
       - name: Check the secrets are set
         run: |
@@ -25,7 +25,7 @@ jobs:
             echo "::error::Add the repository secrets HOSTING_HOST, HOSTING_USER and HOSTING_PASSWORD (Settings > Secrets and variables > Actions)."
             exit 1
           fi
-          if ! printf '%s' "$TARGET" | grep -Eq '^[A-Za-z0-9._/~-]+$'; then echo "::error::HOSTING_PATH may hold only letters, digits, . _ - / ~"; exit 1; fi
+          if [ -n "$TARGET" ] && ! printf '%s' "$TARGET" | grep -Eq '^[A-Za-z0-9._/~-]+$'; then echo "::error::HOSTING_PATH may hold only letters, digits, . _ - / ~"; exit 1; fi
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
@@ -37,6 +37,23 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: node prepare.js
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq sshpass rsync
+      - name: Find the website folder
+        # only the names of folders that can hold a website are printed (logs of a public repository can be read by others)
+        run: |
+          sshpass -e ssh -p $PORT -o StrictHostKeyChecking=accept-new "$LOGIN@$HOST" "SITE='$HOST' sh -s" > found.txt <<'REMOTE'
+          cd "$HOME" || exit 1
+          for d in www/"$SITE" domains/"$SITE"/public_html web/"$SITE"/public_html "$SITE"/public_html public_html www htdocs; do
+            [ -d "$d" ] && { echo "FOUND $d"; ls "$d" | grep -Ex 'index\.(html|php)|flight' | sed "s|^|  has |"; }
+          done
+          for d in www/* domains/*/public_html web/*/public_html; do [ -d "$d" ] && echo "OTHER $d"; done
+          true
+          REMOTE
+          cat found.txt
+          if [ -z "$TARGET" ]; then
+            root=$(grep -m1 '^FOUND ' found.txt | cut -d' ' -f2)
+            if [ -z "$root" ]; then echo "::error::No website folder found. Set the HOSTING_PATH secret."; exit 1; fi
+            echo "TARGET=$root/flight" >> "$GITHUB_ENV"
+          fi
       - name: Copy the game to the hosting
         # nothing already on the hosting is deleted
         run: |
