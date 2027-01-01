@@ -10,12 +10,18 @@ jobs:
     uses: ./.github/workflows/geodata.yml
 
   test:
+    needs: data
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - uses: actions/download-artifact@v5
+        with:
+          name: geodata
+          path: web/data
+      - run: test -s web/data/global/airports.json
       - run: python3 -c "import numpy, PIL" 2>/dev/null || pip install --quiet numpy pillow
       - run: node tests/geodata.test.js
       - run: node tests/global.test.js
@@ -26,6 +32,7 @@ jobs:
       - run: node tests/server.test.js
       - run: node tests/people.test.js
       - run: node tests/missions.test.js
+      - run: node tests/traffic.test.js
       - run: node tests/packs.test.js
 
   android:

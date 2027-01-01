@@ -25,7 +25,7 @@
     cat_boeing: T('BOEING', 'BOEING', 'BOEING'), cat_airbus: T('AIRBUS', 'AIRBUS', 'AIRBUS'), cat_regional: T('МИНТАҚАВӢ', 'РЕГИОНАЛЬНЫЕ', 'REGIONAL')
   });
   const category = a => a.maker === 'Boeing' ? 'boeing' : a.maker === 'Airbus' ? 'airbus' : 'regional';
-  const PREFIX = { TJ: 'EY-', UZ: 'UK', TR: 'TC-', AE: 'A6-', QA: 'A7-', DE: 'D-A', GB: 'G-', FR: 'F-G', SG: '9V-', RU: 'RA-', KZ: 'P4-', CN: 'B-', KR: 'HL-', SA: 'HZ-', NL: 'PH-' };
+  const PREFIX = { TJ: 'EY-', UZ: 'UK', TR: 'TC-', AE: 'A6-', QA: 'A7-', DE: 'D-A', GB: 'G-', FR: 'F-G', SG: '9V-', RU: 'RA-', KZ: 'P4-', CN: 'B-', KR: 'HL-', SA: 'HZ-', NL: 'PH-', CH: 'HB-', JP: 'JA', AU: 'VH-', CA: 'C-F', US: 'N' };
   function regFor(al, acId) {
     const own = al.id === 'somon' && F.SOMON_FLEET.find(x => x.ac === acId); if (own) return own.reg;
     let h = 2166136261; for (const c of al.id + acId) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;

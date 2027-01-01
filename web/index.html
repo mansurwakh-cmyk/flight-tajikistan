@@ -17,6 +17,11 @@
 <canvas id="fx"></canvas>
 
 <div id="fade"></div>
+<div id="photo" class="hidden">
+  <div id="photoBar"><button id="phClose"></button><select id="phCam"></select><select id="phWx"></select>
+    <label>🕒<input id="phHour" type="range" min="0" max="23.5" step="0.5"></label><label>🔍<input id="phZoom" type="range" min="-5" max="5" step="1"></label><button id="phShoot"></button></div>
+  <div id="photoShot" class="hidden"><img id="phImg" alt=""><p id="phHint"></p><div><button id="phShare"></button><button id="phBack"></button></div></div>
+</div>
 <div id="hud" class="hidden">
   <canvas id="mini" width="176" height="176" data-act="map" aria-label="mini map"></canvas>
   <div id="tl">
@@ -134,6 +139,8 @@ window.addEventListener('unhandledrejection', function (e) { var r = e.reason ||
 <script src="js/data.js"></script>
 <script src="js/career.js"></script>
 <script src="js/school.js"></script>
+<script src="js/atc.js"></script>
+<script src="js/traffic.js"></script>
 <script src="js/brand.js"></script>
 <script src="js/config.js"></script>
 <script src="js/economy.js"></script>
@@ -167,6 +174,7 @@ window.addEventListener('unhandledrejection', function (e) { var r = e.reason ||
 <script src="js/multi.js"></script>
 <script src="js/packs.js"></script>
 <script src="js/packsui.js"></script>
+<script src="js/photo.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

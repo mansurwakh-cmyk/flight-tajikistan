@@ -272,3 +272,15 @@ textarea{font:inherit;font-size:16px;color:var(--txt);background:#0d1d36;border:
 #school { position: absolute; top: calc(env(safe-area-inset-top) + 88px); left: 50%; transform: translateX(-50%); max-width: 62vw; padding: 6px 12px; border-radius: 10px; background: rgba(6, 20, 34, .82); border: 1px solid var(--gold, #e8b93c); color: #fff; font-size: 13px; text-align: center; pointer-events: none; z-index: 4; }
 #school.hidden { display: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+#atcLog .freq { color: var(--gold, #e8b93c); font-size: 11px; }
+
+/* photo mode */
+#photo { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+#photo.hidden, #photoShot.hidden, #photo button.hidden { display: none; }
+#photoBar { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 8px); display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; pointer-events: auto; }
+#photoBar select { width: auto; flex: 0 0 auto; }
+#photoBar button, #photoBar select, #photoShot button { background: rgba(8, 24, 40, .85); color: #fff; border: 1px solid var(--gold, #e8b93c); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+#photoBar label { display: flex; align-items: center; gap: 4px; background: rgba(8, 24, 40, .7); border-radius: 10px; padding: 4px 8px; }
+#photoBar input { width: 110px; }
+#photoShot { position: absolute; inset: 0; background: rgba(0, 0, 0, .9); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; pointer-events: auto; color: #fff; }
+#photoShot img { max-width: 92%; max-height: 72%; -webkit-touch-callout: default; user-select: auto; -webkit-user-select: auto; }

@@ -67,7 +67,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await click('ОҒОЗИ ПАРВОЗ'); await sleep(1500); await shot('06-runway');
   let q = await st(); ok(await ev(() => FST.flight.active && FST.flight.s.onGround), 'flight starts on the runway');
   ok(q.phase === 'takeoff' && await visible('#thr') && await visible('#bPark') && await visible('#flapLever') && !(await visible('#gnd')), 'take-off controls shown (phase ' + q.phase + ')');
-  await page.click('[data-act=atc]'); for (const n of ['Хатсайр', 'Такси', 'Бархестан']) await page.locator('#atcBtns button').filter({ hasText: n }).click(); await sleep(1200);
+  await page.click('[data-act=atc]'); for (const n of ['Clearance', 'Taxi', 'Take-off']) await page.locator('#atcBtns button').filter({ hasText: n }).click(); await sleep(1200);
   ok(await ev(() => FST.flight.info.atc === 3), 'ATC clearance → taxi → take-off'); await page.click('[data-act=atc]');
   if ((await st()).park) await page.click('#bPark'); ok(!(await st()).park, 'parking brake releases');
   await dragOn('#thr', 0.5, 0.97, 0.5, 0.02); ok((await st()).thr > 0.95, 'throttle lever drag');
@@ -174,9 +174,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.click('[data-act=pause]'); await click('Ба меню');
 
   /* HUD visibility options */
-  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(13).selectOption('0'); await page.locator('header button').first().click();
+  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(15).selectOption('0'); await page.locator('header button').first().click();
   ok(await ev(() => FST.app.getSave().settings.hudMap === false), 'HUD mini-map can be switched off');
-  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(13).selectOption('1'); await page.locator('header button').first().click();
+  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(15).selectOption('1'); await page.locator('header button').first().click();
   await click('ПАРВОЗ'); { const sel = page.locator('#screen select'); await sel.nth(5).selectOption('clear'); await sel.nth(6).selectOption('runway'); await sel.nth(3).selectOption('dhc6'); }
   await page.locator('header button').first().click();
 
@@ -402,6 +402,22 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await w.evaluate(() => { FST.flight.s.phi = -0.6; }); await sleep(3500);
     ok(await w.evaluate(() => /2\/6/.test(document.querySelector('#school').textContent)), 'banking left ticks the step');
     await w.screenshot({ path: path.join(shots, '35-school.png') });
+    await w.evaluate(() => { FST.flight.stop(); }); await w.goto(URL_); await w.waitForSelector('.menu', { timeout: 60000 });
+    /* photo mode, ATC and traffic */
+    await w.evaluate(() => { const d = FST.geo.airports.find(a => a.id === 'DYU'); FST.app.getSave().settings.traffic = 'high'; FST.app.launch({ from: d, to: d, ac: 'dhc6', airborne: true, pax: 0, payload: 0 }); }); await sleep(2500);
+    await w.click('[data-act=atc]'); ok(/TWR/.test(await w.locator('#atcLog').innerText()), 'ATC shows the airport frequencies');
+    await w.locator('#atcBtns button', { hasText: 'Altitude' }).click(); await sleep(1500);
+    ok(/maintain \d+ feet/.test(await w.locator('#atcLog').innerText()), 'ATC gives an altitude instruction, in English by default');
+    await w.click('[data-act=atc]');
+    await w.waitForFunction(() => FST.flight.traffic().length > 0, null, { timeout: 40000 }).catch(() => {});
+    ok(await w.evaluate(() => FST.flight.traffic().length > 0), 'other aircraft are flying nearby');
+    await w.click('[data-act=pause]'); await w.locator('#screen button', { hasText: 'аксгирӣ' }).click(); await sleep(800);
+    ok(await w.evaluate(() => FST.photo.active && FST.flight.paused && document.querySelector('#hud').classList.contains('hidden')), 'photo mode hides the instruments');
+    await w.selectOption('#phCam', 'wing'); await w.selectOption('#phWx', 'rain'); await w.click('#phShoot'); await sleep(800);
+    ok(await w.evaluate(() => (document.querySelector('#phImg').getAttribute('src') || '').startsWith('data:image/jpeg')), 'a picture is taken'); // 3D is a stub here, so only the file type can be checked
+    await w.screenshot({ path: path.join(shots, '37-photo.png') });
+    await w.click('#phBack'); await w.click('#phClose'); await sleep(300);
+    ok(await w.evaluate(() => !FST.photo.active && FST.flight.cam === 'chase'), 'leaving photo mode restores the flight');
     await w.goto(URL_); await w.waitForSelector('.menu', { timeout: 60000 });
     await w.locator('.menu button', { hasText: 'Кашфи ҷаҳон' }).click();
     ok(/Эверест/.test(await w.locator('#screen').innerText()), 'the discovery screen lists the places to find');

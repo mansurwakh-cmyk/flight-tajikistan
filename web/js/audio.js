@@ -41,10 +41,10 @@
   }
 
   /* spoken text. There is no Tajik system voice, so Tajik is read by a Russian voice with its letters mapped. */
-  function speak(text, radio) {
+  function speak(text, radio, say) {
     if (!F.audio.enabled || !F.audio.voice || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
-    const lang = F.lang === 'en' ? 'en-US' : 'ru-RU';
-    const said = F.lang === 'tj' ? text.replace(/[ӣӯҳқғҷӢӮҲҚҒҶ]/g, c => ({ 'ӣ': 'и', 'ӯ': 'у', 'ҳ': 'х', 'қ': 'к', 'ғ': 'г', 'ҷ': 'дж', 'Ӣ': 'И', 'Ӯ': 'У', 'Ҳ': 'Х', 'Қ': 'К', 'Ғ': 'Г', 'Ҷ': 'Дж' })[c]) : text;
+    const own = say || F.lang, lang = own === 'en' ? 'en-US' : 'ru-RU';
+    const said = own === 'tj' ? text.replace(/[ӣӯҳқғҷӢӮҲҚҒҶ]/g, c => ({ 'ӣ': 'и', 'ӯ': 'у', 'ҳ': 'х', 'қ': 'к', 'ғ': 'г', 'ҷ': 'дж', 'Ӣ': 'И', 'Ӯ': 'У', 'Ҳ': 'Х', 'Қ': 'К', 'Ғ': 'Г', 'Ҷ': 'Дж' })[c]) : text;
     const u = new window.SpeechSynthesisUtterance(said); u.lang = lang; u.rate = radio ? 1.12 : 1; u.pitch = radio ? 0.85 : 1.05; u.volume = 0.9;
     window.speechSynthesis.speak(u);
   }

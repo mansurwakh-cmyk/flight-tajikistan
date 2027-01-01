@@ -13,7 +13,7 @@
     missions: [], ach: [], history: [], flights: 0, lz: [], friends: [],
     owner: '', queues: {}, sync: {}, dirty: 0, // the signed-in account, what it has not sent yet and the cloud version last seen
     paint: {}, custom: [], condition: {}, minutes: 0, km: 0, stats: {}, trip: null, school: {}, disc: { ap: [], cc: [], city: [], place: [] },
-    settings: { lang: 'tj', quality: 'medium', sound: true, weather: 'clear', hour: 11, season: 'winter', emergencies: 'rare', invert: false,
+    settings: { lang: 'tj', quality: 'medium', sound: true, weather: 'clear', hour: 11, season: 'winter', emergencies: 'rare', invert: false, atcLang: 'en', traffic: 'low',
       sens: 1, rudSens: 1, deadZone: 0.05, response: 'real', voice: true, start: 'runway', panel2d: false, hudMap: true, hudData: true, hudExtra: true, hudGuide: true, hudCtx: true },
     mp: { name: '', room: 'tj', url: '', account: '', token: '' }, plan: { from: 'DYU', to: 'KQT', mode: 'free' }
   });
@@ -196,6 +196,8 @@
           field(t('tod'), select(String(s.hour), [[6, '06:00'], [8, '08:00'], [11, '11:00'], [14, '14:00'], [17.6, '17:40'], [19, '19:00'], [23, '23:00']].map(x => [String(x[0]), x[1]]), set('hour', Number))),
           field(t('season'), select(s.season, [['summer', t('summer')], ['winter', t('winter')]], set('season'))),
           field(t('emergencies'), select(s.emergencies || 'rare', ['off', 'rare', 'often'].map(x => [x, t('em_' + x)]), set('emergencies'))),
+          field(t('atcLang'), select(s.atcLang || 'en', [['en', 'English'], ['ru', 'Русский'], ['tj', 'Тоҷикӣ']], set('atcLang'))),
+          field(t('aiTraffic'), select(s.traffic || 'low', ['off', 'low', 'high'].map(x => [x, t('tr_' + x)]), set('traffic'))),
           field(t('sound'), select(s.sound ? '1' : '0', [['1', 'ON'], ['0', 'OFF']], set('sound', v => v === '1'))),
           field(t('invert'), select(s.invert ? '1' : '0', [['0', 'ON'], ['1', 'OFF']], set('invert', v => v === '1'))),
           field(t('voice'), toggle('voice'))),
@@ -211,7 +213,7 @@
         h('h3', {}, t('about')), h('div', { class: 'card about' }, F.brand.element(), h('p', {}, t('aboutText')), h('p', { class: 'stats' }, F.worlddata.ATTRIBUTION))];
     },
     pause() {
-      return [h('h2', {}, t('pause')), h('div', { class: 'menu' }, btn(t('resume'), resume, 'gold'), btn(t('restart'), () => launch(F.flight.cfg)), btn(t('settings'), () => show('settings')), btn(t('multi') + ' · chat', () => show('multi')), btn(t('quit'), quit)), h('p', { class: 'stats' }, t('help'))];
+      return [h('h2', {}, t('pause')), h('div', { class: 'menu' }, btn(t('resume'), resume, 'gold'), btn(t('restart'), () => launch(F.flight.cfg)), btn(t('settings'), () => show('settings')), btn('📷 ' + t('photoB'), () => { show('none'); F.photo.open({ world, done: () => pause('pause') }); }), btn(t('multi') + ' · chat', () => show('multi')), btn(t('quit'), quit)), h('p', { class: 'stats' }, t('help'))];
     },
     result(r) {
       const sc = r.score;
@@ -356,7 +358,8 @@
     return chain.slice(1).map((b, i) => ({ a: chain[i], b }));
   }
   const trafficNow = () => { const out = []; if (F.flight.active) out.push({ lat: F.flight.s.lat, lon: F.flight.s.lon, hdg: F.flight.s.psi / geo.D2R, me: true });
-    for (const p of F.net.players.values()) if (p.lat != null) out.push({ lat: p.lat, lon: p.lon, hdg: p.psi / geo.D2R, name: p.name }); return out; };
+    for (const p of F.net.players.values()) if (p.lat != null) out.push({ lat: p.lat, lon: p.lon, hdg: p.psi / geo.D2R, name: p.name });
+    if (F.flight.active) for (const p of F.flight.traffic()) out.push({ lat: p.lat, lon: p.lon, hdg: p.hdg, name: p.callsign }); return out; };
   function openGlobe(fromFlight) {
     globeFromFlight = !!fromFlight; if (globeFromFlight) F.flight.paused = true;
     $('globeWrap').classList.remove('hidden'); $('globeHits').textContent = ''; $('globeCard').classList.add('hidden'); $('globeSearch').value = ''; $('globeSearch').placeholder = t('pickHint');
@@ -510,7 +513,7 @@
           routes: () => { const out = save.mansur.routes.map(r => ({ a: airport(r.from), b: airport(r.to), saved: true }));
             if (mapFlight) out.push({ a: F.flight.cfg.from, b: F.flight.cfg.to }); else out.push({ a: airport(save.plan.from), b: airport(save.plan.to) }); return out; },
           traffic: () => { const out = []; if (F.flight.active) out.push({ lat: F.flight.s.lat, lon: F.flight.s.lon, hdg: F.flight.s.psi / geo.D2R, me: true });
-            for (const p of F.net.players.values()) if (p.lat != null) out.push({ lat: p.lat, lon: p.lon, hdg: p.psi / geo.D2R, name: p.name }); return out; }
+            for (const p of F.net.players.values()) if (p.lat != null) out.push({ lat: p.lat, lon: p.lon, hdg: p.psi / geo.D2R, name: p.name }); for (const p of F.flight.traffic()) out.push({ lat: p.lat, lon: p.lon, hdg: p.hdg, name: p.callsign }); return out; }
         });
         bindMap();
         load.target = 55;

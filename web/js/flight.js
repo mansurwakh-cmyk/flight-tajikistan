@@ -56,12 +56,12 @@
     s.ap.dest = port; s.ap.appr = null; if (s.ap.lat !== 'HDG' || s.ap.on) s.ap.lat = 'NAV';
     fl.route = null; fl.rate = 1;
     const call = 'MAYDAY MAYDAY MAYDAY, ' + callsign() + (what ? ', ' + F.t('em_' + what) : '');
-    atcLine(call, true); F.audio.radio(); F.audio.speak(call, true); say(call, 4000);
+    atcLine(call, true); F.audio.radio(); F.audio.speak(call, true, atcLang()); say(call, 4000);
     setTimeout(() => {
       if (!fl.active) return;
       const end = geo.bestRunway(port, world.env.windDir, world.weatherInfo().wind);
-      const text = F.L(F.atcText.emerg).replace('{cs}', callsign()).replace('{ap}', apName(port)).replace('{rw}', rwNum(end.hdg));
-      atcLine(text); F.audio.radio(); F.audio.speak(text, true); say(text, 9000);
+      const text = atcL(F.atcText.emerg).replace('{cs}', callsign()).replace('{ap}', apName(port)).replace('{rw}', rwNum(end.hdg));
+      atcSpeak(text, 9000);
     }, 2600);
     banner();
   }
@@ -102,7 +102,7 @@
 
   /* cfg: {from, to, ac, airline, airborne, mission, pax, seat, payload, fuel, biz, start: 'gate'|'runway', gateN} */
   fl.start = function (cfg, settings) {
-    fl.stop();
+    fl.stop(); clearTraffic();
     const spec = F.getAircraft(cfg.ac), a = cfg.from, b = cfg.to;
     const end = depEnd(a), tripKm = geo.haversine(a.lat, a.lon, b.lat, b.lon) / 1000;
     const fuel = cfg.fuel != null ? cfg.fuel : Math.min(spec.fuelMax, fl.fuelFor(spec, tripKm) * 1.4 + spec.fuelMax * (spec.prop ? 0.45 : 0.15));
@@ -252,7 +252,11 @@
     if (cmd === 'camera') { fl.setCamera(Cam.LIST[(Cam.LIST.indexOf(fl.cam) + 1) % Cam.LIST.length]); say(camName(fl.cam), 1600); }
     else if (cmd === 'cam') { fl.setCamera(arg); say(camName(fl.cam), 1600); }
     else if (cmd === 'info') $('info').classList.toggle('hidden');
-    else if (cmd === 'atc') { $('atc').classList.toggle('hidden'); atcButtons(); }
+    else if (cmd === 'atc') {
+      $('atc').classList.toggle('hidden'); atcButtons();
+      const port = nearestAirport(fl.s.lat, fl.s.lon).a, line = '🗼 ' + apName(port) + ' · ' + F.atc.freqText(port);
+      if (!$('atc').classList.contains('hidden') && !$('atcLog').textContent.includes(line)) { const d = document.createElement('div'); d.className = 'freq'; d.textContent = line; $('atcLog').appendChild(d); }
+    }
     else if (cmd === 'gear') { if (s.spec.fixedGear || s.onGround) say(F.t('gear') + ' ✓ (' + F.t(s.spec.fixedGear ? 'fixed' : 'onGround') + ')', 2500); else { s.gearDown = !s.gearDown; F.audio.gear(); } }
     else if (cmd === 'flapsDn') setFlaps(s.flaps + 1);
     else if (cmd === 'flapsUp') setFlaps(s.flaps - 1);
@@ -264,7 +268,7 @@
     else if (cmd === 'ap') {
       if (arg) apAction(arg);
       else if (s.ap.on) { s.ap.on = false; $('apPanel').classList.add('hidden'); }
-      else if (s.onGround) say('AP: ' + F.L(F.atcText.gnd).replace('{cs}, ', ''), 3000);
+      else if (s.onGround) say('AP: ' + atcL(F.atcText.gnd).replace('{cs}, ', ''), 3000);
       else { s.ap.hdg = Math.round(s.psi / D); s.ap.lat = 'HDG'; if (s.ap.alt < s.alt) s.ap.alt = Math.round(s.alt / 50) * 50; engage(); if (!Cam.DECK[fl.cam]) $('apPanel').classList.remove('hidden'); }
     }
     else if (cmd === 'light') { fl.lights[arg] = !fl.lights[arg]; F.audio.lever(); }
@@ -324,7 +328,7 @@
     const end = depEnd(st.a);
     fl.route = O.taxiRoute(st.a, st.gate, end.hdg); fl.wp = 1; fl.info.depEnd = end.hdg; fl.stand = null;
     O.startPushback(s, st.a, st.gate, end.hdg); fl.lights.beacon = true;
-    atcLine(F.L(F.atcText.push).replace('{cs}', callsign()).replace('{rw}', rwNum(end.hdg))); say(F.t('pushbackGo'), 5000); F.audio.radio();
+    atcLine(atcL(F.atcText.push).replace('{cs}', callsign()).replace('{rw}', rwNum(end.hdg))); say(F.t('pushbackGo'), 5000); F.audio.radio();
   }
 
   async function skipCruise() {
@@ -374,11 +378,15 @@
   }
 
   /* ---------- ATC ---------- */
+  /* the radio has its own language: English unless the player chose another */
+  const atcLang = () => (F.settings && F.settings().atcLang) || 'en';
+  const atcL = o => o[atcLang()] || o.en;
+  function atcSpeak(text, ms) { atcLine(text); F.audio.radio(); F.audio.speak(text, true, atcLang()); say(text, ms); }
   const callsign = () => fl.cfg.airline.code + ' ' + (100 + (fl.cfg.from.id.charCodeAt(0) * 7) % 800);
   function atcButtons() {
     const row = $('atcBtns'); row.textContent = '';
-    for (const [k, label] of [['clr', 'bClr'], ['taxi', 'bTaxi'], ['takeoff', 'bTo'], ['land', 'bLand'], ['emerg', 'bEm']]) {
-      const b = document.createElement('button'); b.textContent = F.L(F.atcText[label]); b.onclick = () => atc(k); row.appendChild(b);
+    for (const [k, label] of [['clr', 'bClr'], ['taxi', 'bTaxi'], ['takeoff', 'bTo'], ['land', 'bLand'], ['alt', 'bAlt'], ['traffic', 'bTraffic'], ['emerg', 'bEm']]) {
+      const b = document.createElement('button'); b.textContent = atcL(F.atcText[label]); b.onclick = () => atc(k); row.appendChild(b);
     }
   }
   function atcLine(text, me) { const d = document.createElement('div'); d.textContent = (me ? '▶ ' : '📻 ') + text; $('atcLog').appendChild(d); $('atcLog').scrollTop = 1e6; }
@@ -386,15 +394,32 @@
     const s = fl.s, cs = callsign(), near = nearestAirport(s.lat, s.lon).a;
     const port = k === 'land' && geo.haversine(s.lat, s.lon, fl.cfg.to.lat, fl.cfg.to.lon) < 80000 ? fl.cfg.to : near;
     const rw = rwNum(depEnd(port).hdg);
-    const fill = t => F.L(F.atcText[t]).replace('{cs}', cs).replace('{ap}', apName(port)).replace('{rw}', rw);
-    if (k !== 'emerg') { atcLine(cs + ' — ' + F.L(F.atcText[{ clr: 'bClr', taxi: 'bTaxi', takeoff: 'bTo', land: 'bLand' }[k]]), true); F.audio.radio(); }
+    const fill = t => atcL(F.atcText[t]).replace('{cs}', cs).replace('{ap}', apName(port)).replace('{rw}', rw);
+    if (k === 'alt' || k === 'traffic') {
+      atcLine(cs + ' — ' + atcL(F.atcText[k === 'alt' ? 'bAlt' : 'bTraffic']), true); F.audio.radio();
+      let text;
+      if (k === 'alt') {
+        if (s.onGround) text = fill('gnd');
+        else {
+          const dest = fl.cfg.to, x = F.atc.altitude(s.alt, s.ap.alt, geo.haversine(s.lat, s.lon, dest.lat, dest.lon) / 1000, dest.elev);
+          text = fill('alt').replace('{alt}', x.feet).replace('{how}', atcL(F.atc.how[x.how])).replace('{hdg}', String(Math.round(geo.bearing(s.lat, s.lon, dest.lat, dest.lon))).padStart(3, '0'));
+        }
+      } else {
+        const others = [...(ai ? ai.list : []), ...[...F.net.players.values()].filter(p => p.lat != null)];
+        const x = F.atc.traffic({ lat: s.lat, lon: s.lon, hdg: s.psi / D }, others, geo);
+        text = x ? fill('traffic').replace('{clock}', x.clock).replace('{nm}', x.nm).replace('{alt}', x.feet) : fill('clear');
+      }
+      setTimeout(() => { if (fl.active) atcSpeak(text); }, 900);
+      return;
+    }
+    if (k !== 'emerg') { atcLine(cs + ' — ' + atcL(F.atcText[{ clr: 'bClr', taxi: 'bTaxi', takeoff: 'bTo', land: 'bLand' }[k]]), true); F.audio.radio(); }
     let reply = k;
     if (k === 'clr' || k === 'taxi' || k === 'takeoff') {
       const step = { clr: 0, taxi: 1, takeoff: 2 }[k];
       if (!s.onGround) reply = 'air'; else if (fl.info.atc < step) reply = 'order'; else fl.info.atc = Math.max(fl.info.atc, step + 1);
     } else if (k === 'land') { if (s.onGround) reply = 'gnd'; else if (geo.haversine(s.lat, s.lon, port.lat, port.lon) > 45000) reply = 'far'; else fl.info.landClr = port.id; }
     else return mayday(null);
-    setTimeout(() => { if (fl.active) { const text = fill(reply); atcLine(text); F.audio.radio(); F.audio.speak(text, true); say(text); } }, 900);
+    setTimeout(() => { if (fl.active) { const text = fill(reply); atcSpeak(text); } }, 900);
   }
   function announce(k) { const text = F.L(F.paText[k]).replace('{ap}', apName(fl.cfg.to)).replace('{al}', fl.cfg.airline.name); say(text); F.audio.speak(text); }
 
@@ -404,7 +429,7 @@
     while (s.events.length) {
       const e = s.events.shift();
       if (e.type === 'liftoff') {
-        if (I.atc < 3 && !I.took && !I.emergency) { I.violations++; const t = F.L(F.atcText.viol).replace('{cs}', fl.cfg.airline.code); atcLine(t); say(t); }
+        if (I.atc < 3 && !I.took && !I.emergency) { I.violations++; const t = atcL(F.atcText.viol).replace('{cs}', fl.cfg.airline.code); atcLine(t); say(t); }
         I.took = true; I.landed = null; F.app.achieve('takeoff');
       }
       if (e.type === 'touchdown') {
@@ -432,7 +457,7 @@
     const z = exits.length ? exits[0] : dir * 0.4 * a.len;
     fl.route = [[0, along], [0, z], [142, z], [142, gate.z], [gate.x, gate.z]].map(q => { const g = O.toGeo(a, q[0], q[1]); return [g.lat, g.lon]; });
     fl.wp = 1; fl.info.arrivalGate = gate.label; fl.services = O.createServices(); world.reserved = { id: a.id, z: gate.z };
-    atcLine(F.L(F.atcText.gateAssign).replace('{cs}', callsign()).replace('{g}', gate.label));
+    atcLine(atcL(F.atcText.gateAssign).replace('{cs}', callsign()).replace('{g}', gate.label));
   }
   /* the flight school: the current step on screen, ticked when the aircraft really does it */
   let lessonShown = '';
@@ -564,7 +589,7 @@
     fl.model.update(s, time, fl.lights, fl.doors, dt);
     const landingOn = fl.lights.landing && s.gearPos > 0.5 || fl.lights.taxi && s.onGround;
     world.setLandingLight(landingOn ? { psi: s.psi, pitch: s.theta, y: s.alt - s.spec.gearH * 0.3, ahead: fl.spec.len * 0.5 + 2, wide: !fl.lights.landing } : null);
-    updateRemote(dt);
+    updateRemote(dt); updateTraffic(fl.paused ? 0 : dt * fl.rate);
     /* draw the ground equipment of the stand we are on, or have just left */
     const near = nearestAirport(s.lat, s.lon), here = fl.stand || (s.push && fl.lastStand) || null;
     if (here) fl.lastStand = here;
@@ -608,6 +633,26 @@
     if (!model.root.rotationQuaternion) model.root.rotationQuaternion = new BABYLON.Quaternion();
     BABYLON.Quaternion.RotationYawPitchRollToRef(st.psi, -st.theta, -st.phi, model.root.rotationQuaternion);
   }
+  /* computer-flown traffic: the nearest few are drawn, all are on the maps and known to ATC */
+  let ai = null;
+  const aiModels = new Map();
+  function updateTraffic(dt) {
+    const s = fl.s, level = (F.settings && F.settings().traffic) || 'low';
+    if (!ai) ai = F.traffic.create({ geo, airports: () => geo.airports, aircraft: F.aircraft, airlines: F.airlines });
+    ai.step(dt, s, level);
+    const cos = Math.cos(s.lat * D), limit = { low: 1, medium: 2, high: 3, ultra: 5 }[(F.settings && F.settings().quality) || 'medium'] || 2;
+    const near = ai.list.map(p => ({ p, d: geo.haversine(s.lat, s.lon, p.lat, p.lon) })).filter(x => x.d < 12000).sort((a, b) => a.d - b.d).slice(0, limit).map(x => x.p);
+    for (const [id, r] of aiModels) if (!near.some(p => p.id === id)) { r.dispose(); aiModels.delete(id); }
+    for (const p of near) {
+      let m = aiModels.get(p.id);
+      if (!m) { m = F.build3D(world.scene, p.spec, p.airline); aiModels.set(p.id, m); break; } // one new model a frame
+      placeModel(m, p, (((p.lon - s.lon + 540) % 360) - 180) * geo.MLON * cos, (p.lat - s.lat) * geo.MLAT);
+      m.update({ gearPos: p.gear ? 1 : 0, flapPos: p.kind === 'arrival' ? 30 : 0, p: 0, q: 0, rudder: 0, spoiler: 0, engine: 0.6, stick: { x: 0, y: 0 } }, time, true, false, dt);
+    }
+  }
+  function clearTraffic() { for (const r of aiModels.values()) r.dispose(); aiModels.clear(); ai = null; }
+  fl.traffic = () => (ai ? ai.list : []);
+  fl.zoom = ratio => Cam.pinch(camState, ratio);
   function updateRemote(dt) {
     const s = fl.s, cos = Math.cos(s.lat * D);
     for (const [id, p] of F.net.players) {
