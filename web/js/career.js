@@ -86,7 +86,7 @@
       m09 OPIS OPSD atr72 expert 50 s=75 | m10 VIDP VILH a319 expert 100 s=75 f=300 | m11 VNKT VQPR a319 legendary 90 s=80 f=250 | m12 SPZO SLLP a319 legendary 110 s=80 f=250 h=16`,
     arctic: `
       a01 BIKF BIAR dhc6 easy 14 w=cloudy | a02 ENTC ENAT dhc6 easy 14 w=snow | a03 BGSF BGGH dhc6 normal 16 w=cloudy | a04 BGSF BGJN dhc6 normal 14 w=snow
-      a05 BIKF BGGH atr72 hard 60 w=snow f=350 | a06 ENTC ENSB b737 hard 100 w=cloudy s=70 | a07 PANC PAFA q400 hard 60 w=snow | a08 CYFB CYRB atr72 expert 40 w=snow s=75
+      a05 BIKF BGGH b737 hard 60 w=snow f=350 | a06 ENTC ENSB b737 hard 100 w=cloudy s=70 | a07 PANC PAFA q400 hard 60 w=snow | a08 CYFB CYRB b737 expert 40 w=snow s=75
       a09 ULMM ENSB b737 expert 90 w=crosswind s=75 | a10 DYU USDD b737 expert 90 w=snow l=2 | a11 BIKF BGTL b737 legendary 80 w=storm s=75 l=1.5 | a12 CYZF CYRB b737 legendary 80 w=snow h=1 s=80 f=250 l=1.5`,
     emergency: `
       e01 DYU DYU dhc6 easy 10 e=engfail | e02 LBD LBD atr72 easy 40 e=birds | e03 KQT KQT dhc6 normal 12 e=engfire | e04 TAS TAS a320 normal 140 e=birds
@@ -98,7 +98,7 @@
       n09 KORD CYYZ b737 hard 120 h=3 w=snow | n10 DYU KHG dhc6 expert 10 h=20 s=70 | n11 LOWI LOWI atr72 expert 50 h=21 a f=250 | n12 KJFK EGLL b789 legendary 260 h=22 l=2 s=80`,
     weather: `
       w01 DYU KQT dhc6 easy 14 w=cloudy | w02 LBD DYU atr72 easy 50 w=rain | w03 DYU TJU atr72 normal 55 w=crosswind | w04 EGLL EHAM a319 normal 120 w=fog
-      w05 EHAM EDDF e195 normal 100 w=rain f=350 | w06 LPPT LPMA a320 hard 140 w=crosswind s=70 | w07 NZAA NZQN a320 hard 130 w=turbulence s=70 | w08 RKSI RJTT b78x hard 280 w=rain s=75
+      w05 EHAM EDDF e195 normal 100 w=rain f=350 | w06 LPPT LPMA a320 hard 140 w=crosswind s=70 | w07 NZAA NZQN a319 hard 130 w=turbulence s=70 | w08 RKSI RJTT b78x hard 280 w=rain s=75
       w09 VHHH VHHH a333 expert 250 w=storm a s=75 | w10 SCEL SCCI a320 expert 130 w=turbulence l=1.5 | w11 SCCI SAWH q400 expert 60 w=storm s=75 | w12 TNCM TNCM b737 legendary 100 w=storm a s=85 f=250`,
     longhaul: `
       l01 DYU DME b738 easy 150 | l02 DYU DOH a320 easy 150 | l03 DYU EDDF b38m normal 160 l=1.5 | l04 DYU ZBAA a321 normal 180 l=1.5
