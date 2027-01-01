@@ -49,6 +49,14 @@ jobs:
           true
           REMOTE
           cat found.txt
+          # is the domain public and pointing at this hosting? (only yes or no is printed)
+          dom=$(getent ahostsv4 flight.tj | awk 'NR==1{print $1}')
+          own=$(getent ahostsv4 "$HOST" | awk 'NR==1{print $1}')
+          if [ -z "$dom" ]; then echo "DNS: flight.tj has no address"; elif [ "$dom" = "$own" ]; then echo "DNS: flight.tj points to this hosting"; else echo "DNS: flight.tj points to another server"; fi
+          if [ -z "$TARGET" ] && grep -qx 'OTHER www/flight.tj' found.txt; then
+            TARGET=www/flight.tj
+            echo "TARGET=$TARGET" >> "$GITHUB_ENV"
+          fi
           if [ -z "$TARGET" ]; then
             root=$(grep -m1 '^FOUND ' found.txt | cut -d' ' -f2)
             if [ -z "$root" ]; then echo "::error::No website folder found. Set the HOSTING_PATH secret."; exit 1; fi
