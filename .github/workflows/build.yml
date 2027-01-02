@@ -35,6 +35,7 @@ jobs:
       - run: node tests/missions.test.js
       - run: node tests/traffic.test.js
       - run: node tests/packs.test.js
+      - run: node tests/online-data.test.js
 
   android:
     needs: [data, test]

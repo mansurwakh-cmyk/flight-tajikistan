@@ -1,6 +1,6 @@
 /* The game's own tables (aircraft, airports, missions) plus what administrators added or changed. */
 'use strict';
-require('../web/js/geo.js'); require('../web/js/aircraft-data.js'); require('../web/js/data.js'); require('../web/js/career.js');
+require('../web/js/geo.js'); require('../web/js/aircraft-data.js'); require('../web/js/data.js'); require('../web/js/career.js'); require('../web/js/daily.js');
 const F = globalThis.FST;
 
 const world = require('./world-airports.js');
@@ -61,7 +61,7 @@ module.exports = function (db) {
     const craft = aircraft(), ports = new Map(F.geo.airports.map(a => [a.id, a]));
     for (const r of rows('airport')) ports.set(r.id, Object.assign({ id: r.id }, r.data));
     const missions = [...F.missions, ...rows('mission').filter(r => !r.data.endsAt || r.data.endsAt > Date.now()).map(r => Object.assign({ id: r.id }, r.data))];
-    return { aircraft: id => craft.get(id) || null, airport: id => ports.get(id) || world.get(id), missions, stages: F.stages, achievements: F.achievements, haversine: F.geo.haversine };
+    return { aircraft: id => craft.get(id) || null, airport: id => ports.get(id) || world.get(id), missions, stages: F.stages, daily: F.daily, achievements: F.achievements, haversine: F.geo.haversine };
   }
   function put(kind, id, data, published) {
     if (!KINDS.includes(kind) || !ID.test(id)) bad('kind or id');

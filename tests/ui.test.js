@@ -25,6 +25,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/cdn.jsdelivr.net/**', r => r.fulfill({ path: path.join(__dirname, 'babylon-stub.js'), contentType: 'text/javascript' }));
     await page.route('**/s3.amazonaws.com/**', r => r.abort());
+    await page.route('**/api.open-meteo.com/**', r => r.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json',
+      body: JSON.stringify({ current: { temperature_2m: 3, weather_code: 73, cloud_cover: 100, wind_speed_10m: 7, wind_direction_10m: 123, wind_gusts_10m: 12, visibility: 5000 } }) }));
     await ctx.route('**/raw.githubusercontent.com/**', r => r.fulfill({ path: path.join(packDir, r.request().url().split('/packs/')[1]), headers: { 'Access-Control-Allow-Origin': '*' } }));
     await page.goto(URL_);
     await page.waitForSelector('.menu', { timeout: 60000 });
@@ -32,7 +34,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     return page;
   }
   const page = await open(), ev = f => page.evaluate(f);
-  const click = async text => page.locator('#screen button', { hasText: text }).first().click();
+  const click = async text => page.locator('#screen button:not(.dailyLine)', { hasText: text }).first().click();
   const shot = n => page.screenshot({ path: path.join(shots, n + '.png') });
   await shot('01-home'); ok(true, 'loads to main menu');
 
@@ -42,7 +44,22 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
 
   ok(await page.locator('.menu button').count() === 14, 'main menu has 14 entries');
-  ok((await page.locator('#screen .brand').innerText()).includes('5.00'), 'logo block shows version 5.00');
+  ok((await page.locator('#screen .brand').innerText()).includes('5.10'), 'logo block shows version 5.10');
+
+  /* 5.10: flight of the day and live weather */
+  ok(await page.locator('#screen .dailyLine').count() === 1, 'the main menu shows the flight of the day');
+  await page.locator('#screen .dailyLine').click();
+  /* without the world data (not built on this machine) a mission abroad says so instead of starting */
+  await sleep(1500);
+  ok(await ev(() => FST.flight.active ? FST.flight.cfg.mission === FST.daily.pick(FST.daily.day(), FST.missions) : !(FST.earth && FST.earth.loaded) && document.getElementById('toast').textContent.length > 0), 'it opens today\'s mission');
+  await ev(() => { if (FST.flight.active) FST.flight.stop(); FST.app.show('home'); });
+  await ev(() => FST.app.launch({ from: FST.geo.airports[0], to: FST.geo.airports[1], ac: 'dhc6', wx: 'live', noEmergency: true }));
+  await page.waitForFunction(() => FST.flight.active, null, { timeout: 30000 });
+  await sleep(600);
+  ok((await page.locator('#toast').innerText()).includes('Open-Meteo'), 'live weather is announced');
+  const hud = await page.locator('#cWind').innerText();
+  ok(hud.includes('123°'), 'the flight has the real wind: ' + hud);
+  await ev(() => { FST.flight.stop(); FST.app.show('home'); });
 
   /* map + search */
   await click('ХАРИТАИ ҶАҲОН'); await page.click('#mapTj'); await sleep(400); await shot('02-map');
@@ -174,9 +191,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.click('[data-act=pause]'); await click('Ба меню');
 
   /* HUD visibility options */
-  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(15).selectOption('0'); await page.locator('header button').first().click();
+  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(16).selectOption('0'); await page.locator('header button').first().click();
   ok(await ev(() => FST.app.getSave().settings.hudMap === false), 'HUD mini-map can be switched off');
-  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(15).selectOption('1'); await page.locator('header button').first().click();
+  await click('ТАНЗИМОТ'); await page.locator('#screen select').nth(16).selectOption('1'); await page.locator('header button').first().click();
   await click('ПАРВОЗ'); { const sel = page.locator('#screen select'); await sel.nth(5).selectOption('clear'); await sel.nth(6).selectOption('runway'); await sel.nth(3).selectOption('dhc6'); }
   await page.locator('header button').first().click();
 
@@ -370,7 +387,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(await w.evaluate(() => { const s = FST.flight.s; return !s.crashed && FST.geo.height(37.5, 63.2) >= 0; }), 'flying outside Tajikistan');
     await w.screenshot({ path: path.join(shots, '30-world.png') });
     await w.click('[data-act=pause]'); await w.locator('#screen button', { hasText: 'Ба меню' }).click();
-    await w.locator('#screen button', { hasText: 'ПАРВОЗ' }).first().click(); await w.locator('.pickRow button').first().click();
+    await w.locator('#screen button:not(.dailyLine)', { hasText: 'ПАРВОЗ' }).first().click(); await w.locator('.pickRow button').first().click();
     await w.fill('#pickSearch', 'london'); await sleep(300);
     await w.locator('.pickCard', { hasText: 'LHR' }).locator('button').first().click(); await sleep(300);
     ok(await w.evaluate(() => FST.app.getSave().plan.from === 'EGLL') && /km/.test(await w.locator('#screen .card').innerText()), 'any airport can be searched and chosen as departure');

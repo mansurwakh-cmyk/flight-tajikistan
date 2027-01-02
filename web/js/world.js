@@ -98,17 +98,21 @@
       if (Math.abs(lat) > 60) return CLIMATE.polar; if (Math.abs(lat) < 14) return CLIMATE.tropics;
       return (lat > 15 && lat < 33 && lon > -15 && lon < 72) || (lat < -18 && lat > -30 && lon > 115 && lon < 145) ? CLIMATE.desert : CLIMATE.temperate; };
     const cur = Object.assign({}, WX.clear);
+    let realWx = null; // the real weather, when the player asked for it (liveweather.js)
+    const goal = () => (world.env.mode === 'live' && realWx ? Object.assign({}, WX[world.env.weather], realWx.values) : WX[world.env.weather]);
+    const goalDir = () => (world.env.mode === 'live' && realWx ? realWx.windDir : WDIR[world.env.weather]);
     world.env = { mode: 'clear', weather: 'clear', hour: 11, windDir: 260, flash: 0 };
     world.weatherInfo = () => cur;
+    world.setLive = w => { realWx = w; };
     world.surface = () => ({ rain: 'wet', storm: 'wet', snow: 'snow' }[world.env.weather] || 'dry');
     let skyKey = '';
     world.setEnvironment = function (mode, hour) {
       const was = world.env.mode; world.env.mode = mode; world.env.hour = hour;
-      if (mode !== 'auto') world.env.weather = WX[mode] ? mode : 'clear';
+      if (mode !== 'auto') world.env.weather = mode === 'live' && realWx ? realWx.preset : WX[mode] ? mode : 'clear';
       else if (was !== 'auto') { autoI = 0; autoT = 90; world.env.weather = 'clear'; }
     };
     /* jump straight to the chosen weather (start of a flight); otherwise it changes gradually */
-    world.snapWeather = function () { Object.assign(cur, WX[world.env.weather]); windDir = WDIR[world.env.weather]; world.env.windDir = windDir; };
+    world.snapWeather = function () { Object.assign(cur, goal()); windDir = goalDir(); world.env.windDir = windDir; };
     function stepWeather(dt) {
       if (world.env.mode === 'auto' && (autoT -= dt) <= 0) {
         autoT = 150 + Math.random() * 120;
@@ -116,9 +120,9 @@
         do { autoI = (autoI + 1) % list.length; } while (list[autoI] === 'snow' && settings.season !== 'winter' && Math.abs(world.env.lat || 0) < 60);
         world.env.weather = list[autoI];
       }
-      const target = WX[world.env.weather], k = 1 - Math.exp(-dt / 14);
+      const target = goal(), k = 1 - Math.exp(-dt / 14);
       for (const key in target) cur[key] += (target[key] - cur[key]) * k;
-      windDir = (windDir + (((WDIR[world.env.weather] - windDir + 540) % 360) - 180) * k + 360) % 360;
+      windDir = (windDir + (((goalDir() - windDir + 540) % 360) - 180) * k + 360) % 360;
       world.env.windDir = Math.round(windDir) % 360;
     }
     function applySky(alt, agl) {

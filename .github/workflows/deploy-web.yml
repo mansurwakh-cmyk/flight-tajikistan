@@ -36,6 +36,17 @@ jobs:
           path: web/data
       - run: npm install --no-audit --no-fund
       - run: node prepare.js
+        env:
+          FST_WEB: '1'
+      # the two outside services the game asks from a player's browser must answer other web pages
+      - name: Check the online services
+        continue-on-error: true
+        run: |
+          for u in https://s3.amazonaws.com/elevation-tiles-prod/terrarium/10/534/363.png 'https://api.open-meteo.com/v1/forecast?current=temperature_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility&wind_speed_unit=ms&latitude=38.54&longitude=68.82'; do
+            echo "SERVICE $u"
+            curl -sS -o /tmp/body -D /tmp/head -H "Origin: https://example.org" "$u" && grep -iE '^(HTTP|access-control-allow-origin|content-type)' /tmp/head | sed 's/^/SERVICE   /'
+            head -c 600 /tmp/body | grep -a current | sed 's/^/SERVICE   /' || true
+          done
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq sshpass rsync
       - name: Find the website folder
         # only the names of folders that can hold a website are printed (logs of a public repository can be read by others)

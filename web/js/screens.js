@@ -253,7 +253,9 @@
       const items = [['✈︎', 'fly', () => show('fly')], ['🌍', 'map', () => api.openMap(false)], ['🛩', 'showroom', () => show('aircraft', {})], ['🏢', 'airlines', () => show('airlines')], ['🛬', 'airports', () => show('airports')],
         ['🎖', 'career', () => show('career')], ['📊', 'manage', () => show('manage')], ['👥', 'multi', () => show('multi')], ['🎯', 'missionsM', () => show('missions')], ['🎓', 'school', () => show('school')], ['🧭', 'discovery', () => show('discovery')], ['⚙︎', 'settings', () => show('settings')], ['👤', 'profileM', () => show('profile')], ['⬇︎', 'downloads', () => show('downloads')]];
       const news = F.online.news()[0];
+      const today = F.daily.day(), dm = F.daily.pick(today, F.missions), got = save().daily === today;
       return [F.brand.element(),
+        dm ? h('button', { class: 'newsLine dailyLine', on: () => api.flyMission(dm.id) }, '📅 ' + t('dailyT') + ': ' + L(dm.name) + (got ? ' · ✓' : ' · +' + money(F.daily.MONEY))) : null,
         news ? h('button', { class: 'newsLine', on: () => show('news') }, '📰 ' + news.title + (F.online.unread() ? ' · ●' : '')) : null,
         h('div', { class: 'menu' }, items.map(([i, k, fn], n) => { const b = btn([h('span', {}, i), t(k)], fn, k === 'fly' ? 'gold' : ''); b.style.animationDelay = (n * 0.04) + 's'; return b; })),
         h('div', { class: 'stats' }, t('money') + ': ', h('b', {}, money(save().money)), ' · ' + t('level') + ' ' + level() + ' · ' + F.getAircraft(save().selected).name + (save().owner ? ' · ' + save().owner + (F.net.status === 'online' ? ' ●' : ' ○') : '') + (api.stored() ? '' : ' · ⚠︎ no storage'))].filter(Boolean);

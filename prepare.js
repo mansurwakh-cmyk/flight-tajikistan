@@ -16,4 +16,23 @@ if (server) {
   if (filled === cfg) throw new Error('config.js: server setting not found');
   fs.writeFileSync('www/js/config.js', filled);
 }
+/* the website (FST_WEB=1): gzip copies of the big data files, and a worker that keeps the game on the device.
+   The apps carry their files already and do neither. */
+if (process.env.FST_WEB === '1') {
+  const zlib = require('zlib'), path = require('path');
+  let count = 0, before = 0, after = 0;
+  const pack = dir => { for (const e of fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }) : []) {
+    const f = path.join(dir, e.name);
+    if (e.isDirectory()) { if (e.name !== 't') pack(f); } // terrain blocks are gzip already
+    else if (/\.(json|bin)$/.test(e.name)) { const raw = fs.readFileSync(f), z = zlib.gzipSync(raw, { level: 9 }); fs.writeFileSync(f + '.z', z); count++; before += raw.length; after += z.length; }
+  } };
+  pack('www/data');
+  const cfg = fs.readFileSync('www/js/config.js', 'utf8'), packed = cfg.replace('packed: false', 'packed: true');
+  if (packed === cfg) throw new Error('config.js: packed setting not found');
+  fs.writeFileSync('www/js/config.js', packed);
+  const sw = fs.readFileSync('www/sw.js', 'utf8'), stamped = sw.replace("BUILD = 'dev'", "BUILD = '" + Date.now() + "'");
+  if (stamped === sw) throw new Error('sw.js: build placeholder not found');
+  fs.writeFileSync('www/sw.js', stamped);
+  console.log('packed ' + count + ' data files: ' + (before / 1e6).toFixed(1) + ' MB -> ' + (after / 1e6).toFixed(1) + ' MB');
+}
 console.log('www/ ready');

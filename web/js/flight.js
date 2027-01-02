@@ -104,6 +104,7 @@
   fl.start = function (cfg, settings) {
     fl.stop(); clearTraffic();
     const spec = F.getAircraft(cfg.ac), a = cfg.from, b = cfg.to;
+    world.snapWeather(); // first: the runway in use depends on this flight's wind, not the last one's
     const end = depEnd(a), tripKm = geo.haversine(a.lat, a.lon, b.lat, b.lon) / 1000;
     const fuel = cfg.fuel != null ? cfg.fuel : Math.min(spec.fuelMax, fl.fuelFor(spec, tripKm) * 1.4 + spec.fuelMax * (spec.prop ? 0.45 : 0.15));
     const gate = cfg.start === 'gate' && !cfg.airborne ? O.gateFor(a, spec, cfg.gateN || 0) : null;
@@ -144,7 +145,7 @@
     fl.plan = cfg.emergency ? { type: cfg.emergency, phase: cfg.airborne ? 'cruise' : 'climb', at: cfg.airborne ? 20 : 250, side: 1 }
       : cfg.noEmergency ? null : F.emergency.plan(Math.random, settings.emergencies || 'rare', !!cfg.airborne);
     $('mayday').classList.add('hidden');
-    world.snapWeather(); world.menuMode = false; world.reserved = gate ? { id: a.id, z: gate.z } : null;
+    world.menuMode = false; world.reserved = gate ? { id: a.id, z: gate.z } : null;
     fl.model = F.build3D(world.scene, spec, cfg.airline);
     shadowed = null; terrain.prime(s.lat, s.lon, s.alt);
     fl.lastStand = null; fl.setCamera('chase', true); world.resetObjects(); fx.reset(); UI.release(); UI.closePops();
@@ -577,6 +578,7 @@
       worldTick = 2;
       F.earth.ensure(s.lat, s.lon, 350).then(fresh => { if (fresh) terrain.invalidate(); });
       F.earth.activate(s.lat, s.lon);
+      if (F.tiles && s.alt < 7000) F.tiles.ensure(s.lat, s.lon).then(fresh => { if (fresh) terrain.invalidate(); }); // higher up the fine ground cannot be seen
     }
     stepEmergency(dt);
     if (fl.em && !emFx) emFx = F.emergency.createFx(world.scene, geo);

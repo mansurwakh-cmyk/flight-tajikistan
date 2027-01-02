@@ -13,7 +13,7 @@
     missions: [], ach: [], history: [], flights: 0, lz: [], friends: [],
     owner: '', queues: {}, sync: {}, dirty: 0, // the signed-in account, what it has not sent yet and the cloud version last seen
     paint: {}, custom: [], condition: {}, minutes: 0, km: 0, stats: {}, trip: null, school: {}, disc: { ap: [], cc: [], city: [], place: [] },
-    settings: { lang: 'tj', quality: 'medium', sound: true, weather: 'clear', hour: 11, season: 'winter', emergencies: 'rare', invert: false, atcLang: 'en', traffic: 'low',
+    settings: { lang: 'tj', quality: 'medium', sound: true, weather: 'clear', hour: 11, season: 'winter', emergencies: 'rare', invert: false, atcLang: 'en', traffic: 'low', hd: true,
       sens: 1, rudSens: 1, deadZone: 0.05, response: 'real', voice: true, start: 'runway', panel2d: false, hudMap: true, hudData: true, hudExtra: true, hudGuide: true, hudCtx: true },
     mp: { name: '', room: 'tj', url: '', account: '', token: '' }, plan: { from: 'DYU', to: 'KQT', mode: 'free' }
   });
@@ -50,7 +50,7 @@
   const btn = (label, fn, cls, disabled) => h('button', { class: cls || '', disabled: !!disabled, on: () => { F.audio.init(); F.audio.click(); fn(); } }, label);
   const select = (value, options, fn) => { const s = h('select', { change: () => fn(s.value) }, options.map(o => h('option', { value: o[0] }, o[1]))); s.value = value; return s; };
   const field = (label, control) => h('div', {}, h('label', {}, label), control);
-  const WEATHERS = ['clear', 'cloudy', 'rain', 'snow', 'fog', 'storm', 'crosswind', 'turbulence', 'auto'];
+  const WEATHERS = ['clear', 'cloudy', 'rain', 'snow', 'fog', 'storm', 'crosswind', 'turbulence', 'auto', 'live'];
   const startOptions = () => [['runway', t('atRunway')], ['gate', t('atGate')]];
   const header = (title, right) => h('header', {}, h('div', { class: 'row' }, btn('‹ ' + t('back'), () => show('home')), h('h2', {}, title)), right || h('div', { class: 'stats' }, t('money') + ': ', h('b', {}, money(save.money))));
 
@@ -198,6 +198,7 @@
           field(t('emergencies'), select(s.emergencies || 'rare', ['off', 'rare', 'often'].map(x => [x, t('em_' + x)]), set('emergencies'))),
           field(t('atcLang'), select(s.atcLang || 'en', [['en', 'English'], ['ru', 'Русский'], ['tj', 'Тоҷикӣ']], set('atcLang'))),
           field(t('aiTraffic'), select(s.traffic || 'low', ['off', 'low', 'high'].map(x => [x, t('tr_' + x)]), set('traffic'))),
+          field(t('hdT'), select(s.hd === false ? '0' : '1', [['1', t('on')], ['0', t('off')]], set('hd', v => v === '1'))),
           field(t('sound'), select(s.sound ? '1' : '0', [['1', 'ON'], ['0', 'OFF']], set('sound', v => v === '1'))),
           field(t('invert'), select(s.invert ? '1' : '0', [['0', 'ON'], ['1', 'OFF']], set('invert', v => v === '1'))),
           field(t('voice'), toggle('voice'))),
@@ -277,10 +278,11 @@
     const m = cfg.mission, biz = !!cfg.biz;
     const r = tx({ t: 'flight', from: cfg.from.id, to: cfg.to.id, at: at ? at.id : null, ac: spec.id, runway: !!e.runway, minutes: s.time / 60, km, fpm: e.fpm, score: score.score,
       em: !!fl.em, cargo: cfg.cargo || 0, maxG: s.maxG, maxBank: s.maxBank, violations: I.violations, beltsInTurb: !!I.beltsInTurb, biz, pax: biz ? cfg.pax : 0, fuel: biz ? Math.max(0, I.startFuel - s.fuel) : 0,
-      mission: m ? m.id : null, way: I.way || 0, climb: I.maxClimb || 0 });
+      mission: m ? m.id : null, daily: m && todays() === m ? F.daily.day() : undefined, way: I.way || 0, climb: I.maxClimb || 0 });
     cfg.biz = false;
     if (r.ok && r.info.eco) { const x = r.info.eco; rows.push([t('satisf'), r.info.sat + '%'], [t('income'), money(x.revenue)], [t('fuelCost'), money(-x.fuel)], [t('salary'), money(-x.salaries)], [t('fees'), money(-x.fees)], [t('profit'), money(x.profit)]); }
     if (m) { rows.push([t('mission'), r.ok && r.info.mission ? '✓ ' + t('done') : '✗']); if (r.ok && r.info.reward != null) rows.push(['+', money(r.info.reward) + ' · ' + r.info.xp + ' XP']); if (r.ok && r.info.cert) rows.push(['🎓 ' + t('cert'), F.L(F.stages.find(x => x.id === r.info.cert).name) + ' · +' + money(r.info.certMoney)]); }
+    if (r.ok && r.info.daily) rows.push(['📅 ' + t('dailyT'), '+' + money(r.info.daily.money) + ' · ' + r.info.daily.xp + ' XP']);
     if (onDest && at.type === 'intl') achieve('intl'); if (save.flights >= 10) achieve('ten');
     if (at && e.runway) for (const id of F.career.arrive(save.disc, { from: cfg.from, at, continent })) achieve(id);
     /* a refuelling stop on a long route: the next leg starts here */
@@ -292,6 +294,7 @@
 
   /* ---------- missions, flight school, discovery ---------- */
   const continent = cc => { const c = F.earth && F.earth.countries[cc]; return c ? c[4] : cc === 'TJ' ? 'Asia' : null; };
+  const todays = () => F.daily.pick(F.daily.day(), F.missions);
   /* a mission: straight there when one tank is enough, otherwise leg by leg with fuel stops */
   function flyMission(id) {
     const m = F.missions.find(x => x.id === id); if (!m) return;
@@ -336,12 +339,23 @@
     packsView.flush();
     cfg = Object.assign({}, cfg); if (cfg.orig) { cfg.to = cfg.orig; delete cfg.orig; } const al = cfg.mission && cfg.mission.al; // a mission flown for a named airline uses its paint
     cfg.airline = ui.liveryFor(cfg.ac, al || save.airline, al ? { airline: al } : null);
-    if (F.earth && F.earth.loaded) {
+    const wx = cfg.wx || save.settings.weather;
+    let live = null;
+    F.tiles.enabled = save.settings.hd !== false;
+    if ((F.earth && F.earth.loaded) || wx === 'live') {
       launching = true;
-      try { cfg.routeTop = await F.earth.prepare(cfg.from, cfg.to); } catch (e) { console.warn('World data: ' + e.message); } finally { launching = false; }
+      try {
+        /* finer ground at both ends, but never keep the pilot waiting for a slow network */
+        const sharp = Promise.race([Promise.all([F.tiles.ensure(cfg.to.lat, cfg.to.lon), F.tiles.ensure(cfg.from.lat, cfg.from.lon)]), new Promise(done => setTimeout(done, 6000))]);
+        if (wx === 'live') live = await F.liveWeather.at(cfg.from.lat, cfg.from.lon);
+        if (F.earth && F.earth.loaded) { try { cfg.routeTop = await F.earth.prepare(cfg.from, cfg.to); } catch (e) { console.warn('World data: ' + e.message); } }
+        await sharp;
+      } finally { launching = false; }
       terrain.invalidate();
     }
-    world.setEnvironment(cfg.wx || save.settings.weather, cfg.hour != null ? cfg.hour : save.settings.hour);
+    world.setLive(live);
+    if (wx === 'live') toast(live ? t('liveOk') + ' ' + (cfg.from.icao !== '—' ? cfg.from.icao : '') + ': ' + (live.temp != null ? live.temp + '°C, ' : '') + '🌬 ' + live.windDir + '° ' + Math.round(live.values.wind) + ' m/s · Open-Meteo' : t('noLive'));
+    world.setEnvironment(wx, cfg.hour != null ? cfg.hour : save.settings.hour);
     show('none'); F.flight.start(cfg, save.settings); F.net.spawn(); // a new flight may start anywhere
     const el = document.documentElement; try { if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {}); if (screenOri()) screenOri().lock('landscape').catch(() => {}); } catch (e) { /* not supported on iPhone */ }
   }
@@ -456,6 +470,7 @@
     F.lang = s.lang; F.audio.enabled = s.sound; F.audio.voice = s.voice;
     if (!world) return;
     if (k === 'quality') { world.setQuality(s.quality); terrain.quality = s.quality; terrain.clear(); world.resetObjects(); }
+    if (k === 'hd') { F.tiles.enabled = s.hd !== false; terrain.invalidate(); }
     if (k === 'season') { terrain.season = s.season; terrain.clear(); }
     if (k === 'lang') world.resetObjects();
     if (k === 'weather' || k === 'hour') { world.setEnvironment(s.weather, s.hour); if (!F.flight.active) world.snapWeather(); }
@@ -494,6 +509,14 @@
     setTimeout(async () => {
       try {
         await stage(12);
+        /* website: the worker that keeps the files on the device should be in charge before the big ones are asked for */
+        if (F.config.packed && location.protocol === 'https:' && navigator.serviceWorker) {
+          try {
+            const took = new Promise(done => navigator.serviceWorker.addEventListener('controllerchange', done, { once: true }));
+            await navigator.serviceWorker.register('sw.js');
+            if (!navigator.serviceWorker.controller) await Promise.race([took, new Promise(done => setTimeout(done, 2000))]);
+          } catch (e) { console.warn('Offline copy: ' + e.message); }
+        }
         geo.build();
         await stage(20);
         dem = await F.worlddata.load(); // surveyed terrain, roads, rivers, towns and city buildings shipped with the app

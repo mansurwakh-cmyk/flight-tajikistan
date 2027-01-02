@@ -9,15 +9,25 @@
     for (let i = 0; i < n; i++) { const o = i * 9; b.x[i] = v.getInt16(o, true); b.z[i] = v.getInt16(o + 2, true); b.w[i] = v.getUint8(o + 4); b.d[i] = v.getUint8(o + 5); b.a[i] = v.getUint8(o + 6); b.h[i] = v.getUint8(o + 7); b.k[i] = v.getUint8(o + 8); }
     return b;
   }
-  const get = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return r; };
+  /* the website also carries gzip copies of the big files (name + .z): less than half the download */
+  const get = async url => {
+    if (F.config && F.config.packed && typeof DecompressionStream === 'function') {
+      const z = await fetch(url + '.z').catch(() => null);
+      if (z && z.ok) { let bytes = new Uint8Array(await z.arrayBuffer()); if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await F.packsCore.gunzip(bytes); return new Response(bytes); }
+    }
+    const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return r;
+  };
+  F.fetchData = get;
 
   F.worlddata = {
     loaded: false,
-    ATTRIBUTION: '© OpenStreetMap contributors (ODbL) · Terrain Tiles (AWS / Mapzen: SRTM, GMTED and others)',
+    ATTRIBUTION: '© OpenStreetMap contributors (ODbL) · Terrain Tiles (AWS / Mapzen: SRTM, GMTED and others) · Weather: Open-Meteo.com (CC BY 4.0)',
     async load() {
       try {
+        const dem = get('data/dem.bin').then(r => r.arrayBuffer()).catch(e => e); // both at once
         const w = await (await get('data/world.json')).json();
-        const heights = w.dem ? new Int16Array(await (await get('data/dem.bin')).arrayBuffer()) : null;
+        const buf = w.dem ? await dem : null; if (buf instanceof Error) throw buf;
+        const heights = buf ? new Int16Array(buf) : null;
         geo.build(); geo.applyWorld(w, heights);
         this.loaded = true;
       } catch (e) { console.warn('Surveyed world data not available: ' + e.message); this.loaded = false; }

@@ -30,7 +30,7 @@
     mansur: { price: 100, pilots: 1, crew: 2, routes: [], terminals: {} } });
   /* only the economic part of a save */
   const pick = s => {
-    const out = {}; for (const k of ['money', 'xp', 'rep', 'owned', 'rented', 'condition', 'missions', 'ach', 'flights', 'minutes', 'km', 'trip', 'stats']) out[k] = s[k];
+    const out = {}; for (const k of ['money', 'xp', 'rep', 'owned', 'rented', 'condition', 'missions', 'ach', 'flights', 'minutes', 'km', 'trip', 'stats', 'daily']) out[k] = s[k];
     out.mansur = {}; for (const k of ['price', 'pilots', 'crew', 'routes', 'terminals', 'ledger']) out.mansur[k] = s.mansur[k];
     return JSON.parse(JSON.stringify(out));
   };
@@ -119,7 +119,10 @@
         s.rented = s.rented.filter(x => x !== spec.id);
       } else if (violations) s.rep = Math.max(0, s.rep - 2 * violations);
       const m = tx.mission && env.missions.find(x => x.id === tx.mission);
-      if (m && m.ac === spec.id && (!m.lvl || lvlBefore >= m.lvl)) {
+      /* the flight of the day: open to every level, its bonus paid once, and only for today's date */
+      const date = String(tx.daily || '');
+      const today = !!m && !!env.daily && /^\d{4}-\d{2}-\d{2}$/.test(date) && Math.abs(Date.parse(date) - Date.parse(env.daily.day())) <= 86400000 && env.daily.pick(date, env.missions) === m;
+      if (m && m.ac === spec.id && (today || !m.lvl || lvlBefore >= m.lvl)) {
         /* a mission longer than one tank: each stop is remembered, and the next leg starts from there */
         const started = m.from === tx.from || (!!s.trip && s.trip.m === m.id && s.trip.at === tx.from);
         const goals = (!m.way || tx.way >= m.way.length) && (!m.climb || tx.climb >= m.climb) && (!m.fpm || fpm <= m.fpm) && (!m.score || score >= m.score);
@@ -133,6 +136,7 @@
           if (stage && env.missions.filter(x => x.st === stage.id).every(x => s.missions.includes(x.id))) { s.money += stage.money; s.xp += stage.xp; info.cert = stage.id; info.certMoney = stage.money; }
         }
       } else if (m) info.mission = false;
+      if (today && info.mission && date > (s.daily || '')) { s.daily = date; s.money += env.daily.MONEY; s.xp += env.daily.XP; info.daily = { money: env.daily.MONEY, xp: env.daily.XP }; }
       return { info };
     },
     crash(s, tx, env) {

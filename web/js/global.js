@@ -15,20 +15,20 @@
   const grid = new Map(), key = (i, j) => i * 1000 + j;
   let stamp = 0;
 
-  const getRaw = async path => { if (fetcher) return fetcher(path); const r = await fetch(base + path); if (!r.ok) throw new Error(path + ' ' + r.status); return new Uint8Array(await r.arrayBuffer()); };
+  const getRaw = async path => { if (fetcher) return fetcher(path); const r = await (F.fetchData && path.endsWith('.json') ? F.fetchData(base + path) : fetch(base + path)); if (!r.ok) throw new Error(path + ' ' + r.status); return new Uint8Array(await r.arrayBuffer()); };
   const getJSON = async path => JSON.parse(new TextDecoder().decode(await getRaw(path)));
 
   /* o: { base, fetch(path) -> Uint8Array, gunzip(bytes) } — the options are for tests */
   E.load = async function (o) {
     o = o || {};
     base = o.base || base; fetcher = o.fetch || null; E.gunzip = o.gunzip || (F.packsCore && F.packsCore.gunzip);
-    E.index = await getJSON('index.json');
+    const [index, airports, p, borders] = await Promise.all(['index.json', 'airports.json', 'places.json'].map(getJSON).concat(getJSON('borders.json').catch(() => [])));
+    E.index = index;
     has.clear(); for (const k of E.index.blocks) has.add(k);
-    E.setAirports(await getJSON('airports.json'));
-    const p = await getJSON('places.json');
+    E.setAirports(airports);
     E.countries = p.countries;
     E.cities = p.cities.map((c, i) => ({ id: 'c' + i, en: c[0], ru: c[1], cc: c[2], lat: c[3], lon: c[4], pop: c[5], capital: !!c[6] }));
-    try { E.borders = await getJSON('borders.json'); } catch (e) { E.borders = []; }
+    E.borders = borders;
     cityGrid.clear(); for (const c of E.cities) cellAdd(cityGrid, c);
     E.loaded = true;
     return true;
