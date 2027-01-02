@@ -43,6 +43,14 @@ const why = async p => { try { await p; return ''; } catch (e) { return e.messag
   ok(c.save.xp === 5 && !!c.cloud.conflict, 'a phone with its own progress is not overwritten silently');
   c.cloud.useAccount(); ok(c.save.xp === 1000 && !c.cloud.conflict, 'and can take the account\'s');
 
+  ok((await a.cloud.top()).length === 0, 'nobody is on the leaderboard without asking');
+  await a.cloud.sync(); a.save.settings = { board: true }; a.save.stats = { best: 91 }; a.save.minutes = 125; a.cloud.changed(0); await new Promise(r => setTimeout(r, 500));
+  const top = await b.cloud.top();
+  ok(top.length === 1 && top[0].name === 'mansur' && top[0].best === 91 && top[0].minutes === 125 && !('data' in top[0]) && !('pass' in top[0]), 'joining shows the name and results only');
+  a.save.settings = { board: false }; a.cloud.changed(0); await new Promise(r => setTimeout(r, 500));
+  ok((await a.cloud.top()).length === 0, 'and can be left again');
+  a.save.settings = { board: true }; a.cloud.changed(0); await new Promise(r => setTimeout(r, 500));
+
   const raw = body => fetch(url, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
   ok((await raw({ action: 'load', token: 'mansur.' + '0'.repeat(64) })).error === 'badToken', 'a made-up token is refused');
   ok((await fetch(url, { method: 'POST', headers: { Origin: 'https://evil.example' }, body: '{"action":"ping"}' })).status === 403, 'other websites are refused');
@@ -51,5 +59,6 @@ const why = async p => { try { await p; return ''; } catch (e) { return e.messag
   ok((await raw({ action: 'login', name: 'mansur', password: 'Sw0rd-fish-77' })).error === 'tooManyAttempts', 'guessing locks the account for a while');
   ok(await why(a.cloud.remove('no')) === 'wrongPassword', 'deleting needs the password');
   await a.cloud.remove('Sw0rd-fish-77'); ok(a.cloud.name === '' && !fs.existsSync(path.join(dir, 'u_mansur.php')), 'the account can be deleted');
+  ok((await raw({ action: 'top' })).players.length === 0, 'a deleted account leaves the leaderboard');
   console.log(failed ? failed + ' FAILED' : 'ALL PASSED'); process.exit(failed ? 1 : 0);
 })();

@@ -192,7 +192,7 @@
         return h('div', { class: 'fleetRow' }, h('div', {}, (n === all ? '🎓 ' : '') + L(st.name) + ' · Lv ' + st.lvl, h('div', { class: 'prog' }, bar)), h('small', {}, n + '/' + all), h('small', {}, '+' + money(st.money))); }));
       return [header(t('career')), h('div', { class: 'card' }, h('h2', {}, t('rank') + ': ' + rankName()), h('p', {}, t('level') + ' ' + level() + ' · XP ' + save().xp), xpBar(),
         h('table', {}, F.career.ranks.map(r => h('tr', {}, h('td', {}, (level() >= r.lvl ? '✓ ' : '🔒 ') + L(r.name)), h('td', {}, 'Lv ' + r.lvl), h('td', {}, L(r.unlock)))))),
-        h('div', { class: 'row', style: 'margin-top:8px' }, btn('🎯 ' + t('missionsM'), () => show('missions'), 'gold'), btn('🎓 ' + t('school'), () => show('school')), btn('🧭 ' + t('discovery'), () => show('discovery')), btn('👤 ' + t('profileM'), () => show('profile'))),
+        h('div', { class: 'row', style: 'margin-top:8px' }, btn('🎯 ' + t('missionsM'), () => show('missions'), 'gold'), btn('🎓 ' + t('school'), () => show('school')), btn('🧭 ' + t('discovery'), () => show('discovery')), btn('👤 ' + t('profileM'), () => show('profile')), btn('🏆 ' + t('boardH'), () => show('board'))),
         certs, h('h3', {}, t('history')), history()];
     }
     const stageProgress = st => { const list = F.missions.filter(m => m.st === st.id); return [list.filter(m => save().missions.includes(m.id)).length, list.length]; };

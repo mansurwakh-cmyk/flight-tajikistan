@@ -1,6 +1,6 @@
 // Forces landscape and full screen in the generated native projects, and applies the version, icon and launch image.
 const fs = require('fs'), path = require('path');
-const VERSION = '5.11', BUILD = 511;
+const VERSION = '5.12', BUILD = 512;
 const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
 function copy(from, to) { fs.copyFileSync(from, to); console.log('wrote ' + to); }
 function edit(file, fn) {

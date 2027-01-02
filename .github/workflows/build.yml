@@ -37,6 +37,7 @@ jobs:
       - run: node tests/packs.test.js
       - run: node tests/online-data.test.js
       - run: node tests/cloud.test.js
+      - run: node tests/approach.test.js
 
   android:
     needs: [data, test]

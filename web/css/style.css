@@ -285,3 +285,4 @@ textarea{font:inherit;font-size:16px;color:var(--txt);background:#0d1d36;border:
 #photoShot { position: absolute; inset: 0; background: rgba(0, 0, 0, .9); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; pointer-events: auto; color: #fff; }
 #photoShot img { max-width: 92%; max-height: 72%; -webkit-touch-callout: default; user-select: auto; -webkit-user-select: auto; }
 .acctForm input{flex:1;min-width:150px}
+table.board{width:100%;border-collapse:collapse}table.board td{padding:6px 8px;border-bottom:1px solid #ffffff1a}table.board td:last-child{text-align:right;font-weight:700}table.board tr.me td{color:#ffd54a}

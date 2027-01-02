@@ -44,7 +44,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
 
   ok(await page.locator('.menu button').count() === 14, 'main menu has 14 entries');
-  ok((await page.locator('#screen .brand').innerText()).includes('5.11'), 'logo block shows version 5.11');
+  ok((await page.locator('#screen .brand').innerText()).includes('5.12'), 'logo block shows version 5.12');
 
   /* 5.10: flight of the day and live weather */
   ok(await page.locator('#screen .dailyLine').count() === 1, 'the main menu shows the flight of the day');
@@ -69,6 +69,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok((await page.locator('#screen').innerText()).includes('mansur'), 'account is created from the screen and the progress is sent');
   await click('Баромадан'); await page.waitForFunction(() => !FST.cloud.name, null, { timeout: 10000 });
   ok(await page.locator('#screen input[name=password]').count() === 1, 'signing out shows the form again'); await click('Ба қафо');
+
+  /* leaderboard */
+  await page.route('**/api/account.php', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ players: [{ name: 'pilot_one', best: 88, minutes: 90, xp: 700, flights: 3 }] }) }));
+  await page.locator('#screen .acctLine').click(); await click('Ҷадвали беҳтаринҳо');
+  await page.waitForFunction(() => document.querySelector('#screen table.board'), null, { timeout: 10000 });
+  ok((await page.locator('#screen table.board').innerText()).includes('pilot_one'), 'the leaderboard is shown'); await shot('board'); await click('Ба қафо');
 
   /* map + search */
   await click('ХАРИТАИ ҶАҲОН'); await page.click('#mapTj'); await sleep(400); await shot('02-map');

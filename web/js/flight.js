@@ -164,6 +164,7 @@
     if (deck) { deck.dispose(); deck = null; }
     if (fl.model) { fl.model.dispose(); fl.model = null; }
     if (ground) ground.dispose();
+    if (gates) for (const g of gates) g.setEnabled(false);
     for (const [, r] of remote) r.model.dispose(); remote.clear();
     $('hud').classList.add('hidden'); document.body.classList.remove('deck'); $('cockpit').classList.add('hidden');
     if (fx) fx.reset();
@@ -555,6 +556,43 @@
     return null;
   }
 
+  /* landing help: the advice under the needles, and gates in the sky along the glide path */
+  function helped(ils) {
+    const s = fl.s;
+    if (!ils || s.onGround || fl.phase === 'takeoff' || fl.phase === 'climb') return guideNow(ils);
+    const dest = s.ap.dest || fl.cfg.to;
+    const tips = F.approach.advice({ x: ils.x, h: s.alt - s.spec.gearH - dest.elev, across: ils.across, ias: s.ias, vref: P.vRef(s), vs: s.vs, gear: s.gearDown, flaps: s.flapPos });
+    return { loc: ils.loc, gs: ils.gs, text: (s.ap.on ? 'AP · ' : tips.map(k => F.t('tip_' + k)).join(' · ') + ' · ') + 'RWY ' + ils.rw + ' · ' + Math.max(0, ils.x / 1000).toFixed(1) + ' km' };
+  }
+  let gates = null, gateMat = null;
+  function gateMeshes() {
+    if (gates) return gates;
+    gateMat = new BABYLON.StandardMaterial('gateMat', world.scene);
+    gateMat.disableLighting = true; gateMat.alpha = 0.75; gateMat.fogEnabled = false;
+    gates = Array.from({ length: 9 }, () => {
+      const root = new BABYLON.TransformNode('gate', world.scene);
+      for (const [w, h, x, y] of [[64, 1.6, 0, 18], [64, 1.6, 0, -18], [1.6, 36, -32, 0], [1.6, 36, 32, 0]]) {
+        const bar = BABYLON.MeshBuilder.CreateBox('gateBar', { width: w, height: h, depth: 1.6 }, world.scene);
+        bar.parent = root; bar.position.set(x, y, 0); bar.material = gateMat; bar.isPickable = false;
+      }
+      return root;
+    });
+    return gates;
+  }
+  function updateGates() {
+    const s = fl.s, set = F.settings(), ils = set.hudGates !== false && fl.phase !== 'takeoff' && fl.phase !== 'climb' ? ilsNow() : null;
+    if (!ils) { if (gates) for (const g of gates) g.setEnabled(false); return; }
+    const dest = s.ap.dest || fl.cfg.to, hdg = (s.ap.appr || depEnd(dest)).hdg, cos = Math.cos(s.lat * D), list = F.approach.gates(geo, dest, hdg), meshes = gateMeshes();
+    const on = Math.abs(ils.loc) < 0.4 && ils.gs != null && Math.abs(ils.gs) < 0.6;
+    gateMat.emissiveColor = on ? new BABYLON.Color3(0.15, 0.95, 0.35) : new BABYLON.Color3(1, 0.72, 0.1);
+    list.forEach((g, i) => {
+      const m = meshes[i], ahead = g.out < ils.x - 80;
+      m.setEnabled(ahead); if (!ahead) return;
+      m.position.set((((g.lon - s.lon + 540) % 360) - 180) * geo.MLON * cos, g.y + s.spec.gearH, (g.lat - s.lat) * geo.MLAT); // the eye follows the aircraft's centre, a little above its wheels
+      m.rotation.y = hdg * D;
+    });
+  }
+
   let worldTick = 0;
   /* ---------- per frame ---------- */
   fl.frame = function (dt) {
@@ -589,6 +627,7 @@
     placeModel(fl.model, s, 0, 0);
     if (world.shadows && shadowed !== world.shadows) { shadowed = world.shadows; fl.model.root.getChildMeshes().forEach(m => { if (!(m.metadata && m.metadata.deck)) shadowed.addShadowCaster(m); }); }
     fl.model.update(s, time, fl.lights, fl.doors, dt);
+    updateGates();
     const landingOn = fl.lights.landing && s.gearPos > 0.5 || fl.lights.taxi && s.onGround;
     world.setLandingLight(landingOn ? { psi: s.psi, pitch: s.theta, y: s.alt - s.spec.gearH * 0.3, ahead: fl.spec.len * 0.5 + 2, wide: !fl.lights.landing } : null);
     updateRemote(dt); updateTraffic(fl.paused ? 0 : dt * fl.rate);
@@ -715,7 +754,7 @@
     let warn = '';
     if (warns.length) warn = F.t(warns[0]);
     $('warn').textContent = warn;
-    UI.guide(set.hudGuide ? guideNow(ilsNow()) : null);
+    UI.guide(set.hudGuide ? helped(ilsNow()) : null);
     UI.sync(s, statusNow()); UI.refreshPops(); groundPanel();
     $('bSkip').classList.toggle('hidden', s.onGround || dist < 45000);
     if (hudTick % 12 === 0 && set.hudMap) UI.miniMap({ s, dest, route: fl.route, traffic: [...F.net.players.values()].filter(p => p.lat != null) });

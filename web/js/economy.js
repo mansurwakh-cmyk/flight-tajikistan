@@ -99,7 +99,7 @@
       if (tx.biz && !s.owned.includes(spec.id) && !s.rented.includes(spec.id)) return 'notOwned';
       const lvlBefore = levelOf(s.xp);
       s.flights++; s.minutes += minutes; s.km += km;
-      if (tx.runway) { stat(s, 'landings'); stat(s, 'scoreSum', score); if (fpm < 180) stat(s, 'soft'); if (fpm > 500) stat(s, 'hard'); }
+      if (tx.runway) { stat(s, 'landings'); stat(s, 'scoreSum', score); s.stats.best = Math.max(s.stats.best || 0, Math.round(score)); if (fpm < 180) stat(s, 'soft'); if (fpm > 500) stat(s, 'hard'); }
       if (violations) stat(s, 'violations', violations);
       if (tx.em && tx.runway) stat(s, 'emergencies');
       s.stats = s.stats || {}; s.stats.longest = Math.max(s.stats.longest || 0, Math.round(km));

@@ -2,7 +2,7 @@
 (function (G) {
   'use strict';
   const F = G.FST = G.FST || {};
-  const NAME1 = 'FLIGHT SIMULATOR', NAME2 = 'TAJIKISTAN', VERSION = '5.11';
+  const NAME1 = 'FLIGHT SIMULATOR', NAME2 = 'TAJIKISTAN', VERSION = '5.12';
   const FONT = '"Avenir Next","Segoe UI",Roboto,Helvetica,Arial,sans-serif';
 
   /* airliner seen from above, nose pointing to -y, about 2 units long */

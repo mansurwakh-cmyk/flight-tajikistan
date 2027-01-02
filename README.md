@@ -1,4 +1,4 @@
-# Flight Simulator Tajikistan — Version 5.11
+# Flight Simulator Tajikistan — Version 5.12
 
 Симулятори парвоз дар Тоҷикистон (Babylon.js + Capacitor) барои Android ва iPhone.
 
@@ -42,7 +42,7 @@ iOS (танҳо дар Mac бо Xcode):
     tools/          скриншотҳо (workflow-и Screenshots, ҳангоми push ба preview)
 
 ## Версия
-5.11 (Android versionCode 511, iOS build 511). ID-и барнома: `tj.mansurair.flightsim`.
+5.12 (Android versionCode 512, iOS build 512). ID-и барнома: `tj.mansurair.flightsim`.
 
 ## Ҳисобҳо, Google, админ ва мултиплеер
 Ин ҳама сервер мехоҳад: ниг. `server/README.md`. Бе сервер бозӣ «офлайн»-ро нишон медиҳад.

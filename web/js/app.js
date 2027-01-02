@@ -14,7 +14,7 @@
     owner: '', queues: {}, sync: {}, dirty: 0, // the signed-in account, what it has not sent yet and the cloud version last seen
     paint: {}, custom: [], condition: {}, minutes: 0, km: 0, stats: {}, trip: null, school: {}, disc: { ap: [], cc: [], city: [], place: [] },
     settings: { lang: 'tj', quality: 'medium', sound: true, weather: 'clear', hour: 11, season: 'winter', emergencies: 'rare', invert: false, atcLang: 'en', traffic: 'low', hd: true,
-      sens: 1, rudSens: 1, deadZone: 0.05, response: 'real', voice: true, start: 'runway', panel2d: false, hudMap: true, hudData: true, hudExtra: true, hudGuide: true, hudCtx: true },
+      sens: 1, rudSens: 1, deadZone: 0.05, response: 'real', voice: true, start: 'runway', panel2d: false, hudMap: true, hudData: true, hudExtra: true, hudGuide: true, hudGates: true, hudCtx: true },
     mp: { name: '', room: 'tj', url: '', account: '', token: '' }, plan: { from: 'DYU', to: 'KQT', mode: 'free' }
   });
   let save = fresh(), stored = true;
@@ -28,7 +28,7 @@
   /* quiet: the change came from the server, or is not part of the progress */
   const persist = quiet => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { stored = false; } if (!quiet) F.online.changed(); if (cloud) cloud.changed(); };
   F.settings = () => save.settings;
-  let multiView, accountView, cloud = null, cloudView;
+  let multiView, accountView, cloud = null, cloudView, boardView;
   /* what goes to the account: the progress, without this device's sign-in details for the game server */
   const snapshot = () => { const out = Object.assign({}, save); delete out.mp; return JSON.stringify(out); };
 
@@ -174,6 +174,7 @@
     },
     multi() { return multiView(); },
     cloud() { return cloudView(); },
+    board() { return boardView(); },
     profile() { return accountView(); },
     news() { return accountView.news(); },
     airports() {
@@ -212,7 +213,7 @@
           field(t('deadZone'), select(String(s.deadZone), [0, 0.05, 0.1, 0.15].map(x => [String(x), Math.round(x * 100) + '%']), set('deadZone', Number))),
           field(t('rudSens'), select(String(s.rudSens), [0.6, 0.8, 1, 1.25, 1.5].map(x => [String(x), Math.round(x * 100) + '%']), set('rudSens', Number)))),
         h('h3', {}, t('hudH')),
-        h('div', { class: 'form' }, ['hudMap', 'hudData', 'hudExtra', 'hudGuide', 'hudCtx', 'panel2d'].map(k => field(t(k), toggle(k)))),
+        h('div', { class: 'form' }, ['hudMap', 'hudData', 'hudExtra', 'hudGuide', 'hudGates', 'hudCtx', 'panel2d'].map(k => field(t(k), toggle(k)))),
         F.flight.active ? null : h('div', { style: 'margin-top:10px' }, reset),
         h('h3', {}, t('about')), h('div', { class: 'card about' }, F.brand.element(), h('p', {}, t('aboutText')), h('p', { class: 'stats' }, F.worlddata.ATTRIBUTION))];
     },
@@ -496,7 +497,8 @@
       notify: () => { toast(t('acctTwo')); if (screen === 'home') show('cloud'); }
     });
     F.cloud = cloud;
-    cloudView = F.cloudScreen({ h, btn, header, rerender: () => { if (screen === 'cloud') rerender(); }, toast, t, cloud });
+    boardView = F.boardScreen({ h, btn, header, show, rerender: () => { if (screen === 'board') rerender(); }, toast, t, cloud, save: () => save, persist });
+    cloudView = F.cloudScreen({ h, btn, header, show, rerender: () => { if (screen === 'cloud') rerender(); }, toast, t, cloud });
     packsView = F.packsScreen({ h, btn, header, rerender, toast, t, isOpen: () => screen === 'downloads', worldChanged });
     Object.assign(SCREENS, { home: ui.home, aircraft: ui.aircraft, airlines: ui.airlines, manage: ui.manage, career: ui.career, missions: ui.missions, school: ui.school, discovery: ui.discovery });
     /* redraw when something arrives from the server, unless the player is typing or flying */

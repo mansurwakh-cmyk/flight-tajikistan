@@ -74,9 +74,34 @@ function limit(string $dir, string $what, int $max, int $seconds, bool $count): 
     flock($h, LOCK_UN);
 }
 
+/* the leaderboard: only players who asked to be on it; their sign-in name and results */
+function board(string $dir, string $name, ?object $data): void {
+    $file = "$dir/board.php";
+    $h = lock("$dir/board.lock");
+    $list = readData($file) ?? [];
+    unset($list[$name]);
+    $num = fn($v, int $max): int => is_int($v) || is_float($v) ? (int)max(0, min($max, $v)) : 0;
+    if ($data && ($data->settings->board ?? false) === true) {
+        $list[$name] = ['xp' => $num($data->xp ?? 0, 100000000), 'minutes' => $num($data->minutes ?? 0, 10000000), 'best' => $num($data->stats->best ?? 0, 100), 'flights' => $num($data->flights ?? 0, 1000000)];
+    }
+    writeData($file, $list);
+    flock($h, LOCK_UN);
+}
+
 $action = $text('action');
 if ($action === 'ping') { dataDir(); reply(200, ['ok' => true, 'service' => 'fst-account']); }
 $dir = dataDir();
+if ($action === 'top') {
+    $players = [];
+    foreach (readData("$dir/board.php") ?? [] as $n => $p) $players[] = ['name' => (string)$n] + (array)$p;
+    /* the best of each kind, so the answer stays small however many join */
+    $keep = [];
+    foreach (['best', 'minutes', 'xp'] as $key) {
+        usort($players, fn($a, $b) => $b[$key] <=> $a[$key]);
+        foreach (array_slice($players, 0, 20) as $p) $keep[$p['name']] = $p;
+    }
+    reply(200, ['players' => array_values($keep)]);
+}
 
 $name = strtolower(trim($text('name')));
 $token = $text('token');
@@ -133,6 +158,7 @@ if ($action === 'save') {
     if (!isset($in->rev) || $in->rev !== $user['rev']) reply(409, ['error' => 'conflict', 'rev' => $user['rev']]); // another device saved in between
     $user['data'] = $in->data; $user['rev']++; $user['saved'] = time();
     writeData($file, $user);
+    board($dir, $name, $in->data);
     reply(200, ['rev' => $user['rev'], 'saved' => $user['saved']]);
 }
 if ($action === 'logout') {
@@ -143,6 +169,7 @@ if ($action === 'logout') {
 if ($action === 'delete') {
     if (!password_verify($text('password'), $user['pass'])) { limit($dir, 'login', 20, 900, true); fail('wrongPassword', 401); }
     unlink($file);
+    board($dir, $name, null);
     reply(200, ['ok' => true]);
 }
 fail('badRequest');
