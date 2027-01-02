@@ -80,3 +80,10 @@ jobs:
             sshpass -e rsync -az -e "$SSH" www/ "$LOGIN@$HOST:$t/"
             echo "Copied to $t"
           done
+      # do accounts work: PHP runs, its data folder can be written and the certificate is accepted by a browser
+      - name: Check the account service
+        continue-on-error: true
+        run: |
+          code=$(curl -sS -o /tmp/acct -w '%{http_code}' -H 'Content-Type: application/json' -d '{"action":"ping"}' "https://$HOST/api/account.php") && ok=0 || ok=$?
+          echo "ACCOUNT curl=$ok http=$code $(head -c 200 /tmp/acct 2>/dev/null)"
+          if [ "$ok" != 0 ]; then echo "ACCOUNT without certificate check: $(curl -sSk -H 'Content-Type: application/json' -d '{"action":"ping"}' "https://$HOST/api/account.php" | head -c 200)"; fi

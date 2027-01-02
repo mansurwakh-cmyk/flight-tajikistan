@@ -26,9 +26,11 @@
   }
   try { save = upgrade(JSON.parse(localStorage.getItem(KEY))) || save; } catch (e) { stored = false; }
   /* quiet: the change came from the server, or is not part of the progress */
-  const persist = quiet => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { stored = false; } if (!quiet) F.online.changed(); };
+  const persist = quiet => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { stored = false; } if (!quiet) F.online.changed(); if (cloud) cloud.changed(); };
   F.settings = () => save.settings;
-  let multiView, accountView;
+  let multiView, accountView, cloud = null, cloudView;
+  /* what goes to the account: the progress, without this device's sign-in details for the game server */
+  const snapshot = () => { const out = Object.assign({}, save); delete out.mp; return JSON.stringify(out); };
 
   let world, terrain, map, ui, screen = 'home', mapFlight = false, lastFlight = null;
   const level = () => 1 + Math.floor(Math.sqrt(save.xp / 150));
@@ -171,6 +173,7 @@
         h('div', { class: 'card' }, bars.map(x => x.el)), h('h3', {}, t('seat')), grid, h('div', { class: 'row' }, btn(t('skip'), () => step(3)), startB)];
     },
     multi() { return multiView(); },
+    cloud() { return cloudView(); },
     profile() { return accountView(); },
     news() { return accountView.news(); },
     airports() {
@@ -485,6 +488,15 @@
     ui = F.screens({ h, btn, select, field, header, show, rerender, persist, toast, money, t, L, tx, save: () => save, level, openMap, rent, plan, runDay, launch, flyMission, flyLesson, airport, stored: () => stored });
     multiView = F.multiScreen({ h, btn, select, field, header, show, resume, rerender, persist, toast, t, save: () => save, launch, airport, curAirline });
     accountView = F.accountScreen({ h, btn, field, header, show, rerender, persist, toast, t, save: () => save, localProfile: () => ui.profile() });
+    cloud = F.cloudCore.create({
+      url: F.config.cloud, fetch: (u, o) => fetch(u, o), storage: localStorage, snapshot,
+      secure: location.protocol === 'https:' || location.protocol === 'capacitor:' || ['localhost', '127.0.0.1'].includes(location.hostname),
+      adopt: data => { const next = upgrade(Object.assign({}, data, { mp: save.mp })); if (!next) return; save = next; persist(true); apply('lang'); apply('quality'); apply('weather'); syncZones(); },
+      isFresh: () => !save.flights && !save.xp && !save.missions.length, busy: () => F.flight.active,
+      notify: () => { toast(t('acctTwo')); if (screen === 'home') show('cloud'); }
+    });
+    F.cloud = cloud;
+    cloudView = F.cloudScreen({ h, btn, header, rerender: () => { if (screen === 'cloud') rerender(); }, toast, t, cloud });
     packsView = F.packsScreen({ h, btn, header, rerender, toast, t, isOpen: () => screen === 'downloads', worldChanged });
     Object.assign(SCREENS, { home: ui.home, aircraft: ui.aircraft, airlines: ui.airlines, manage: ui.manage, career: ui.career, missions: ui.missions, school: ui.school, discovery: ui.discovery });
     /* redraw when something arrives from the server, unless the player is typing or flying */
@@ -562,11 +574,11 @@
           if (!hangar) world.scene.render();
           if (!loaded) {
             load.target = Math.max(load.target, 55 + Math.round((terrain.progress || 0) * 40));
-            if (terrain.ready) { loaded = true; load.target = 100; show('home'); F.online.start(); }
+            if (terrain.ready) { loaded = true; load.target = 100; show('home'); F.online.start(); cloud.sync().then(() => { if (screen === 'home') show('home'); }, () => {}); }
           }
           if (!$('mapWrap').classList.contains('hidden') && F.net.status === 'online') map.draw();
         });
-        document.addEventListener('visibilitychange', () => { if (document.hidden && F.flight.active && screen === 'none') pause('pause'); });
+        document.addEventListener('visibilitychange', () => { if (document.hidden) cloud.changed(0); else cloud.sync().catch(() => {}); if (document.hidden && F.flight.active && screen === 'none') pause('pause'); });
       } catch (err) { txt.textContent = 'Хато / Ошибка: ' + err.message; throw err; }
     }, 60);
   }

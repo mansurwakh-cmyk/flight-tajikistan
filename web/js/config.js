@@ -5,5 +5,5 @@
   'use strict';
   const F = G.FST = G.FST || {};
   /* packs: where the region packs are published (the packs branch of the game's repository) */
-  F.config = { server: '', packed: false, packs: 'https://raw.githubusercontent.com/mansurwakh-cmyk/flight-tajikistan/packs/' };
+  F.config = { cloud: 'api/account.php', server: '', packed: false, packs: 'https://raw.githubusercontent.com/mansurwakh-cmyk/flight-tajikistan/packs/' };
 })(typeof window !== 'undefined' ? window : globalThis);

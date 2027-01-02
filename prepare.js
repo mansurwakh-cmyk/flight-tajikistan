@@ -35,4 +35,13 @@ if (process.env.FST_WEB === '1') {
   fs.writeFileSync('www/sw.js', stamped);
   console.log('packed ' + count + ' data files: ' + (before / 1e6).toFixed(1) + ' MB -> ' + (after / 1e6).toFixed(1) + ' MB');
 }
+/* the installed apps have no website beside them: they use the accounts of the published one */
+if (process.env.FST_WEB !== '1') {
+  fs.rmSync('www/api', { recursive: true, force: true });
+  const url = (process.env.FST_CLOUD_URL || 'https://dcn816.dcn.tj/api/account.php').trim();
+  if (!/^https:\/\/[\w./-]+$/.test(url)) throw new Error('FST_CLOUD_URL must be an https:// address');
+  const cfg = fs.readFileSync('www/js/config.js', 'utf8'), filled = cfg.replace("cloud: 'api/account.php'", "cloud: '" + url + "'");
+  if (filled === cfg) throw new Error('config.js: cloud setting not found');
+  fs.writeFileSync('www/js/config.js', filled);
+}
 console.log('www/ ready');

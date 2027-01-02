@@ -255,6 +255,7 @@
       const news = F.online.news()[0];
       const today = F.daily.day(), dm = F.daily.pick(today, F.missions), got = save().daily === today;
       return [F.brand.element(),
+        h('button', { class: 'newsLine acctLine', on: () => show('cloud') }, F.cloud && F.cloud.name ? '👤 ' + F.cloud.name + (F.cloud.conflict ? ' · ⚠︎' : '') : '🔐 ' + t('acctIn')),
         dm ? h('button', { class: 'newsLine dailyLine', on: () => api.flyMission(dm.id) }, '📅 ' + t('dailyT') + ': ' + L(dm.name) + (got ? ' · ✓' : ' · +' + money(F.daily.MONEY))) : null,
         news ? h('button', { class: 'newsLine', on: () => show('news') }, '📰 ' + news.title + (F.online.unread() ? ' · ●' : '')) : null,
         h('div', { class: 'menu' }, items.map(([i, k, fn], n) => { const b = btn([h('span', {}, i), t(k)], fn, k === 'fly' ? 'gold' : ''); b.style.animationDelay = (n * 0.04) + 's'; return b; })),

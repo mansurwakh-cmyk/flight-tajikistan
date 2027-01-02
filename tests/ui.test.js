@@ -44,7 +44,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
 
   ok(await page.locator('.menu button').count() === 14, 'main menu has 14 entries');
-  ok((await page.locator('#screen .brand').innerText()).includes('5.10'), 'logo block shows version 5.10');
+  ok((await page.locator('#screen .brand').innerText()).includes('5.11'), 'logo block shows version 5.11');
 
   /* 5.10: flight of the day and live weather */
   ok(await page.locator('#screen .dailyLine').count() === 1, 'the main menu shows the flight of the day');
@@ -60,6 +60,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const hud = await page.locator('#cWind').innerText();
   ok(hud.includes('123°'), 'the flight has the real wind: ' + hud);
   await ev(() => { FST.flight.stop(); FST.app.show('home'); });
+
+  /* accounts: the screen opens; the service itself is tested in cloud.test.js */
+  await page.route('**/api/account.php', r => { const b = r.request().postDataJSON(); r.fulfill({ contentType: 'application/json', body: JSON.stringify(b.action === 'register' ? { token: b.name + '.t', name: b.name, rev: 0 } : b.action === 'save' ? { rev: 1, saved: 1798900000 } : b.action === 'load' ? { rev: 1, saved: 1798900000, data: null } : { ok: true }) }); });
+  await page.locator('#screen .acctLine').click(); await shot('account');
+  await page.fill('#screen input[name=username]', 'mansur'); await page.fill('#screen input[name=password]', 'Sw0rd-fish-77'); await click('Аккаунти нав');
+  await page.waitForFunction(() => FST.cloud.name === 'mansur' && !FST.cloud.waiting, null, { timeout: 10000 });
+  ok((await page.locator('#screen').innerText()).includes('mansur'), 'account is created from the screen and the progress is sent');
+  await click('Баромадан'); await page.waitForFunction(() => !FST.cloud.name, null, { timeout: 10000 });
+  ok(await page.locator('#screen input[name=password]').count() === 1, 'signing out shows the form again'); await click('Ба қафо');
 
   /* map + search */
   await click('ХАРИТАИ ҶАҲОН'); await page.click('#mapTj'); await sleep(400); await shot('02-map');

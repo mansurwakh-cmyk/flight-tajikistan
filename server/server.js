@@ -1,4 +1,4 @@
-/* Flight Simulator Tajikistan 5.10 game server. No packages to install: Node 22.13 or newer.
+/* Flight Simulator Tajikistan 5.11 game server. No packages to install: Node 22.13 or newer.
    Accounts (guest, password, Google), live positions, rooms, chat, friends, shared airlines, cloud saves,
    the server-checked wallet and the administration dashboard.
    Run: node server/server.js      Settings are environment variables: see server/README.md.
